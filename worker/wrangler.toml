@@ -1,0 +1,22 @@
+name = "lenscontext-proxy"
+main = "src/index.ts"
+compatibility_date = "2026-12-05"
+
+[placement]
+mode = "targeted"
+region = "gcp:asia-southeast1"
+
+[observability]
+enabled = true
+
+[observability.traces]
+enabled = true
+
+[vars]
+RATE_LIMIT_PER_MINUTE = "30"
+ALLOWED_ORIGINS = "*"
+
+# Secrets to set via CLI (never commit real keys):
+#   npx wrangler secret put GEMINI_API_KEY
+# Optional shared client token to prevent unauthorized callers:
+#   npx wrangler secret put CLIENT_TOKEN
