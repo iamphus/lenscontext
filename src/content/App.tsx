@@ -13,6 +13,7 @@ import {
   saveSettings,
   subscribeSettings,
 } from '../lib/storage';
+import { parseStreamedTranslation } from '../lib/streamParser';
 import {
   DEFAULT_SETTINGS,
   type CaptureResponse,
@@ -82,6 +83,7 @@ export const App: React.FC<AppProps> = ({ hostElement }) => {
   const [toast, setToast] = useState<ToastState | null>(null);
 
   const requestIdRef = useRef(0);
+  const activePortRef = useRef<chrome.runtime.Port | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
@@ -133,7 +135,7 @@ export const App: React.FC<AppProps> = ({ hostElement }) => {
     };
   }, []);
 
-  // Core translation runner (used by Highlight, Snip, Context Menu, Language Switch, Pro, Retry)
+  // Core streaming translation runner (Highlight, Snip, Context Menu, Language Switch, Pro, Retry)
   const executeTranslation = useCallback(
     async (
       anchor: SelectionRect,
@@ -142,6 +144,10 @@ export const App: React.FC<AppProps> = ({ hostElement }) => {
       options?: { targetLanguage?: string; preservePinned?: boolean },
     ) => {
       const reqId = ++requestIdRef.current;
+      activePortRef.current?.disconnect();
+      activePortRef.current = null;
+
+      let streamStarted = false;
       let finalResolved = false;
       const targetLanguage =
         options?.targetLanguage || settingsRef.current.targetLanguage;
@@ -161,7 +167,7 @@ export const App: React.FC<AppProps> = ({ hostElement }) => {
         error: null,
       });
 
-      // Hybrid Instant Preview (~0.3s) for Text Highlight Mode while Gemini refines context in parallel
+      // Hybrid Instant Preview (~0.3s) for Text Highlight Mode while Gemini streams context in parallel
       if (payload.mode === 'text' && tier === 'flash') {
         void (async () => {
           try {
@@ -171,10 +177,10 @@ export const App: React.FC<AppProps> = ({ hostElement }) => {
               targetLanguage,
             } satisfies ExtensionMessage)) as TranslateResponse | undefined;
 
-            if (reqId !== requestIdRef.current || finalResolved) return;
+            if (reqId !== requestIdRef.current || finalResolved || streamStarted) return;
             if (quickRes?.ok) {
               setPopover((prev) =>
-                prev && !finalResolved
+                prev && !finalResolved && !streamStarted
                   ? {
                       ...prev,
                       loading: false,
@@ -186,23 +192,92 @@ export const App: React.FC<AppProps> = ({ hostElement }) => {
               );
             }
           } catch {
-            // Silent fallback: wait for main Gemini response
+            // Silent fallback: wait for streaming response
           }
         })();
       }
 
+      // Open live SSE streaming port to Background Service Worker
       try {
-        const response = (await chrome.runtime.sendMessage({
-          type: 'TRANSLATE',
-          payload,
-          tier,
-          targetLanguage,
-        } satisfies ExtensionMessage)) as TranslateResponse | undefined;
+        const port = chrome.runtime.connect({ name: 'lenscontext-translate-stream' });
+        activePortRef.current = port;
 
-        finalResolved = true;
-        if (reqId !== requestIdRef.current) return;
+        port.onMessage.addListener(
+          (msg: { type: 'DELTA'; accumulated: string } | { type: 'DONE'; response: TranslateResponse }) => {
+            if (reqId !== requestIdRef.current) {
+              port.disconnect();
+              return;
+            }
 
-        if (!response) {
+            if (msg.type === 'DELTA') {
+              const partial = parseStreamedTranslation(msg.accumulated);
+              if (partial.hasTranslationStarted) {
+                streamStarted = true;
+                setPopover((prev) =>
+                  prev
+                    ? {
+                        ...prev,
+                        loading: false,
+                        refining: true,
+                        error: null,
+                        result: {
+                          detected_text: payload.mode === 'text' ? '' : partial.detected_text,
+                          domain: partial.domain || prev.result?.domain || 'LensContext',
+                          translation: partial.translation,
+                          note: partial.note,
+                          modelUsed: tier,
+                        },
+                      }
+                    : null,
+                );
+              }
+              return;
+            }
+
+            if (msg.type === 'DONE') {
+              finalResolved = true;
+              port.disconnect();
+              if (activePortRef.current === port) {
+                activePortRef.current = null;
+              }
+
+              const response = msg.response;
+              if (response.ok) {
+                setPopover((prev) =>
+                  prev
+                    ? {
+                        ...prev,
+                        loading: false,
+                        refining: false,
+                        result: response.data,
+                        error: null,
+                      }
+                    : null,
+                );
+              } else {
+                setPopover((prev) =>
+                  prev
+                    ? prev.result && response.error.code === 'RATE_LIMIT'
+                      ? { ...prev, loading: false, refining: false }
+                      : {
+                          ...prev,
+                          loading: false,
+                          refining: false,
+                          error: response.error,
+                        }
+                    : null,
+                );
+              }
+            }
+          },
+        );
+
+        port.onDisconnect.addListener(() => {
+          if (reqId !== requestIdRef.current || finalResolved) return;
+          finalResolved = true;
+          if (activePortRef.current === port) {
+            activePortRef.current = null;
+          }
           setPopover((prev) =>
             prev
               ? prev.result
@@ -218,35 +293,14 @@ export const App: React.FC<AppProps> = ({ hostElement }) => {
                   }
               : null,
           );
-          return;
-        }
+        });
 
-        if (response.ok) {
-          setPopover((prev) =>
-            prev
-              ? {
-                  ...prev,
-                  loading: false,
-                  refining: false,
-                  result: response.data,
-                  error: null,
-                }
-              : null,
-          );
-        } else {
-          setPopover((prev) =>
-            prev
-              ? prev.result && response.error.code === 'RATE_LIMIT'
-                ? { ...prev, loading: false, refining: false }
-                : {
-                    ...prev,
-                    loading: false,
-                    refining: false,
-                    error: response.error,
-                  }
-              : null,
-          );
-        }
+        port.postMessage({
+          type: 'START_STREAM',
+          payload,
+          tier,
+          targetLanguage,
+        });
       } catch {
         finalResolved = true;
         if (reqId !== requestIdRef.current) return;
@@ -307,6 +361,11 @@ export const App: React.FC<AppProps> = ({ hostElement }) => {
         { width: window.innerWidth, height: window.innerHeight },
       );
 
+      // Quietly pre-warm Worker TLS connection while user moves cursor to Translate button
+      void chrome.runtime
+        .sendMessage({ type: 'PREWARM' } satisfies ExtensionMessage)
+        .catch(() => {});
+
       setPendingSelection({ extracted, triggerPos });
     };
 
@@ -331,6 +390,8 @@ export const App: React.FC<AppProps> = ({ hostElement }) => {
       setPopover((prev) => {
         if (!prev || prev.pinned) return prev;
         requestIdRef.current += 1;
+        activePortRef.current?.disconnect();
+        activePortRef.current = null;
         return null;
       });
     };
@@ -359,6 +420,8 @@ export const App: React.FC<AppProps> = ({ hostElement }) => {
       if (popover || pendingSelection) {
         e.preventDefault();
         requestIdRef.current += 1;
+        activePortRef.current?.disconnect();
+        activePortRef.current = null;
         setPopover(null);
         setPendingSelection(null);
       }
@@ -476,6 +539,7 @@ export const App: React.FC<AppProps> = ({ hostElement }) => {
           pageTitle: document.title?.trim() || window.location.hostname || 'Webpage',
           imageBase64: cropped.base64,
           mimeType: 'image/png',
+          upscaled: cropped.upscaled,
         };
 
         void executeTranslation(rect, payload, 'flash');
@@ -504,6 +568,8 @@ export const App: React.FC<AppProps> = ({ hostElement }) => {
 
   const handleSnipAgain = useCallback(() => {
     requestIdRef.current += 1;
+    activePortRef.current?.disconnect();
+    activePortRef.current = null;
     setPendingSelection(null);
     setPopover(null);
     setSnipping(true);
@@ -527,6 +593,8 @@ export const App: React.FC<AppProps> = ({ hostElement }) => {
 
   const handleClosePopover = useCallback(() => {
     requestIdRef.current += 1;
+    activePortRef.current?.disconnect();
+    activePortRef.current = null;
     setPopover(null);
   }, []);
 

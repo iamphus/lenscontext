@@ -3,13 +3,20 @@ import { translateTextFree } from '../lib/freeTranslate';
 import { testGeminiConnection, translateWithGemini } from '../lib/gemini';
 import { addHistoryEntry } from '../lib/history';
 import { getStrings, resolveUiLanguage } from '../lib/i18n';
-import { testProxyConnection, translateViaProxy } from '../lib/proxy';
+import {
+  prewarmProxy,
+  testProxyConnection,
+  translateViaProxy,
+  translateViaProxyStream,
+} from '../lib/proxy';
 import { getSettings, subscribeSettings } from '../lib/storage';
 import type {
   CaptureResponse,
   ExtensionMessage,
+  ModelTier,
   TestConnectionResponse,
   TranslateResponse,
+  TranslationPayload,
 } from '../types';
 
 const RESTRICTED_PREFIXES = [
@@ -160,21 +167,139 @@ subscribeSettings(() => {
   void registerContextMenus();
 });
 
+async function warmupActiveProxy() {
+  const settings = await getSettings();
+  const effectiveProxyUrl = normalizeProxyUrl(settings.proxyUrl || getDefaultProxyUrl());
+  if (effectiveProxyUrl) {
+    prewarmProxy(effectiveProxyUrl, getDefaultProxyToken());
+  }
+}
+
 chrome.contextMenus?.onClicked.addListener(async (info, tab) => {
   if (info.menuItemId === MENU_TRANSLATE_SELECTION) {
+    void warmupActiveProxy();
     await sendToTabWithInjection(tab, {
       type: 'TRANSLATE_SELECTION',
       selectionText: info.selectionText,
     });
   } else if (info.menuItemId === MENU_SNIP_REGION) {
+    void warmupActiveProxy();
     await sendToTabWithInjection(tab, { type: 'START_SNIP' });
   }
 });
 
 chrome.commands.onCommand.addListener(async (command) => {
   if (command !== 'trigger-snip') return;
+  void warmupActiveProxy();
   const [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
   await sendToTabWithInjection(activeTab, { type: 'START_SNIP' });
+});
+
+// Streaming translation port for <2s live token-by-token Popover updates
+chrome.runtime.onConnect.addListener((port) => {
+  if (port.name !== 'lenscontext-translate-stream') return;
+
+  let activeAbort: AbortController | null = null;
+  let disconnected = false;
+
+  const safePost = (msg: unknown) => {
+    if (disconnected) return;
+    try {
+      port.postMessage(msg);
+    } catch {
+      disconnected = true;
+    }
+  };
+
+  port.onDisconnect.addListener(() => {
+    disconnected = true;
+    activeAbort?.abort();
+  });
+
+  port.onMessage.addListener(
+    async (msg: {
+      type: 'START_STREAM';
+      payload: TranslationPayload;
+      tier: ModelTier;
+      targetLanguage?: string;
+    }) => {
+      if (msg?.type !== 'START_STREAM') return;
+
+      activeAbort?.abort();
+      const abortCtrl = new AbortController();
+      activeAbort = abortCtrl;
+
+      const settings = await getSettings();
+      const targetLanguage = msg.targetLanguage || settings.targetLanguage;
+      const effectiveProxyUrl = normalizeProxyUrl(settings.proxyUrl || getDefaultProxyUrl());
+      const personalApiKey = settings.apiKey.trim();
+      const proxyToken = getDefaultProxyToken();
+
+      const engineKey = effectiveProxyUrl
+        ? `proxy:${effectiveProxyUrl}`
+        : personalApiKey
+          ? 'byok'
+          : 'free';
+      const cacheKey = makeCacheKey(engineKey, targetLanguage, msg.tier, msg.payload);
+      const cached = translationCache.get(cacheKey);
+      if (cached) {
+        safePost({ type: 'DONE', response: cached });
+        return;
+      }
+
+      let result: TranslateResponse;
+
+      if (effectiveProxyUrl) {
+        result = await translateViaProxyStream({
+          proxyUrl: effectiveProxyUrl,
+          proxyToken,
+          targetLanguage,
+          payload: msg.payload,
+          tier: msg.tier,
+          signal: abortCtrl.signal,
+          onAccumulatedText: (accumulated) => {
+            safePost({ type: 'DELTA', accumulated });
+          },
+        });
+      } else if (personalApiKey) {
+        result = await translateWithGemini({
+          apiKey: personalApiKey,
+          targetLanguage,
+          payload: msg.payload,
+          tier: msg.tier,
+        });
+      } else if (msg.payload.mode === 'text') {
+        result = await translateTextFree(msg.payload, targetLanguage);
+      } else {
+        const strings = getStrings(resolveUiLanguage(settings.uiLanguage));
+        result = {
+          ok: false,
+          error: {
+            code: 'API_ERROR',
+            message: strings.errImageServiceUnavailable,
+          },
+        };
+      }
+
+      if (abortCtrl.signal.aborted || disconnected) return;
+
+      if (result.ok) {
+        setCachedTranslation(cacheKey, result);
+        const sourceText =
+          msg.payload.mode === 'text' ? msg.payload.targetText : result.data.detected_text;
+        void addHistoryEntry({
+          mode: msg.payload.mode,
+          sourceText,
+          translation: result.data.translation,
+          domain: result.data.domain,
+          targetLanguage,
+          pageTitle: msg.payload.pageTitle,
+        }).catch(() => {});
+      }
+
+      safePost({ type: 'DONE', response: result });
+    },
+  );
 });
 
 chrome.runtime.onMessage.addListener(
@@ -188,8 +313,15 @@ chrome.runtime.onMessage.addListener(
     }
 
     switch (message.type) {
+      case 'PREWARM': {
+        void warmupActiveProxy();
+        sendResponse({ ok: true });
+        return false;
+      }
+
       case 'START_SNIP': {
         (async () => {
+          void warmupActiveProxy();
           const [activeTab] = await chrome.tabs.query({
             active: true,
             currentWindow: true,

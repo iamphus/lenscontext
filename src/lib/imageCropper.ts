@@ -2,7 +2,7 @@ import type { SelectionRect } from '../types';
 
 export const SMALL_TEXT_UPSCALE_THRESHOLD_PX = 80;
 export const SMALL_TEXT_UPSCALE_FACTOR = 2;
-export const MAX_SNIP_DIMENSION_PX = 1280;
+export const MAX_SNIP_DIMENSION_PX = 1024;
 
 export interface CropGeometry {
   srcX: number;

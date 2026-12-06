@@ -79,6 +79,7 @@ export interface ImageTranslationPayload {
   pageTitle: string;
   imageBase64: string;
   mimeType: 'image/png';
+  upscaled?: boolean;
 }
 
 export type TranslationPayload = TextTranslationPayload | ImageTranslationPayload;
@@ -123,6 +124,7 @@ export type TestConnectionResponse =
 
 export type ExtensionMessage =
   | { type: 'PING' }
+  | { type: 'PREWARM' }
   | { type: 'START_SNIP' }
   | { type: 'TRANSLATE_SELECTION'; selectionText?: string }
   | { type: 'CAPTURE_VISIBLE_TAB' }
