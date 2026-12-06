@@ -6,7 +6,7 @@ import type {
 } from '../types';
 import { normalizeProxyUrl } from './config';
 
-const PROXY_TIMEOUT_MS = 45_000;
+const PROXY_TIMEOUT_MS = 50_000;
 
 export async function translateViaProxy(params: {
   proxyUrl: string;

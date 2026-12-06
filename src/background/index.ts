@@ -222,16 +222,16 @@ chrome.runtime.onMessage.addListener(
         (async () => {
           const settings = await getSettings();
           const targetLanguage = message.targetLanguage || settings.targetLanguage;
-          const personalApiKey = settings.apiKey.trim();
           const effectiveProxyUrl = normalizeProxyUrl(
             settings.proxyUrl || getDefaultProxyUrl(),
           );
+          const personalApiKey = settings.apiKey.trim();
           const proxyToken = getDefaultProxyToken();
 
-          const engineKey = personalApiKey
-            ? 'byok'
-            : effectiveProxyUrl
-              ? `proxy:${effectiveProxyUrl}`
+          const engineKey = effectiveProxyUrl
+            ? `proxy:${effectiveProxyUrl}`
+            : personalApiKey
+              ? 'byok'
               : 'free';
           const cacheKey = makeCacheKey(
             engineKey,
@@ -247,17 +247,19 @@ chrome.runtime.onMessage.addListener(
 
           let result: TranslateResponse;
 
-          if (personalApiKey) {
-            result = await translateWithGemini({
-              apiKey: personalApiKey,
+          if (effectiveProxyUrl) {
+            // 1. Primary path: Singapore-placed Cloudflare Worker Proxy (fast & stable)
+            result = await translateViaProxy({
+              proxyUrl: effectiveProxyUrl,
+              proxyToken,
               targetLanguage,
               payload: message.payload,
               tier: message.tier,
             });
-          } else if (effectiveProxyUrl) {
-            result = await translateViaProxy({
-              proxyUrl: effectiveProxyUrl,
-              proxyToken,
+          } else if (personalApiKey) {
+            // 2. Fallback BYOK path for self-hosters without a Worker URL
+            result = await translateWithGemini({
+              apiKey: personalApiKey,
               targetLanguage,
               payload: message.payload,
               tier: message.tier,

@@ -34,7 +34,8 @@ const MODEL_CANDIDATES: Record<ModelTier, readonly string[]> = {
   pro: ['gemini-3.5-flash-lite'],
 };
 
-const UPSTREAM_TIMEOUT_MS = 12_000;
+const UPSTREAM_TIMEOUT_TEXT_MS = 12_000;
+const UPSTREAM_TIMEOUT_IMAGE_MS = 22_000;
 
 const GEMINI_API_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
 const MAX_BODY_BYTES = 3 * 1024 * 1024; // 3 MB cap for lossless cropped PNGs
@@ -450,6 +451,9 @@ export default {
       let usedModel = candidates[0];
       const upstreamStart = Date.now();
 
+      const upstreamTimeoutMs =
+        payload.mode === 'image' ? UPSTREAM_TIMEOUT_IMAGE_MS : UPSTREAM_TIMEOUT_TEXT_MS;
+
       for (const modelId of candidates) {
         usedModel = modelId;
         const endpoint = `${GEMINI_API_BASE}/${encodeURIComponent(modelId)}:generateContent?key=${encodeURIComponent(env.GEMINI_API_KEY.trim())}`;
@@ -458,7 +462,7 @@ export default {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: buildBody(true),
-            signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+            signal: AbortSignal.timeout(upstreamTimeoutMs),
           });
           upstreamJson = (await upstream.json().catch(() => null)) as UpstreamGeminiJson | null;
 
@@ -471,7 +475,7 @@ export default {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: buildBody(false),
-              signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+              signal: AbortSignal.timeout(upstreamTimeoutMs),
             });
             upstreamJson = (await upstream.json().catch(() => null)) as UpstreamGeminiJson | null;
           }
