@@ -2,6 +2,8 @@ export interface Env {
   GEMINI_API_KEY: string;
   CLIENT_TOKEN?: string;
   RATE_LIMIT_PER_MINUTE?: string;
+  RATE_LIMIT_PER_HOUR?: string;
+  DAILY_MAX_REQUESTS?: string;
   ALLOWED_ORIGINS?: string;
 }
 
@@ -35,7 +37,7 @@ const MODEL_CANDIDATES: Record<ModelTier, readonly string[]> = {
 const UPSTREAM_TIMEOUT_MS = 12_000;
 
 const GEMINI_API_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
-const MAX_BODY_BYTES = 6 * 1024 * 1024; // 6 MB cap for lossless cropped PNGs
+const MAX_BODY_BYTES = 3 * 1024 * 1024; // 3 MB cap for lossless cropped PNGs
 
 const RESPONSE_SCHEMA = {
   type: 'OBJECT',
@@ -48,29 +50,73 @@ const RESPONSE_SCHEMA = {
   required: ['detected_text', 'domain', 'translation', 'note'],
 } as const;
 
-// Lightweight per-isolate sliding window rate limiter keyed by client IP
-const ipBuckets = new Map<string, number[]>();
+// Multi-tier per-isolate rate limiter (per-minute IP, per-hour IP, and daily circuit breaker)
+const ipMinuteBuckets = new Map<string, number[]>();
+const ipHourBuckets = new Map<string, number[]>();
+let dailyWindowDay = '';
+let dailyRequestCount = 0;
 
-function checkRateLimit(ip: string, limitPerMinute: number): { allowed: boolean; retryAfter: number } {
+function checkRateLimit(
+  ip: string,
+  limitPerMinute: number,
+  limitPerHour: number,
+  dailyMax: number,
+): { allowed: boolean; retryAfter: number; reason?: string } {
   const now = Date.now();
-  const windowMs = 60_000;
-  const timestamps = (ipBuckets.get(ip) ?? []).filter((t) => now - t < windowMs);
+  const todayKey = new Date(now).toISOString().slice(0, 10);
+  if (dailyWindowDay !== todayKey) {
+    dailyWindowDay = todayKey;
+    dailyRequestCount = 0;
+  }
+  if (dailyRequestCount >= dailyMax) {
+    return {
+      allowed: false,
+      retryAfter: 3600,
+      reason: 'Hệ thống đã đạt hạn mức miễn phí hôm nay. Vui lòng thử lại vào ngày mai.',
+    };
+  }
 
-  if (timestamps.length >= limitPerMinute) {
-    const oldest = timestamps[0] ?? now;
-    const retryAfter = Math.max(1, Math.ceil((oldest + windowMs - now) / 1000));
-    ipBuckets.set(ip, timestamps);
+  const minuteMs = 60_000;
+  const hourMs = 3_600_000;
+
+  const minTimestamps = (ipMinuteBuckets.get(ip) ?? []).filter((t) => now - t < minuteMs);
+  if (minTimestamps.length >= limitPerMinute) {
+    const oldest = minTimestamps[0] ?? now;
+    const retryAfter = Math.max(1, Math.ceil((oldest + minuteMs - now) / 1000));
+    ipMinuteBuckets.set(ip, minTimestamps);
     return { allowed: false, retryAfter };
   }
 
-  timestamps.push(now);
-  ipBuckets.set(ip, timestamps);
+  const hourTimestamps = (ipHourBuckets.get(ip) ?? []).filter((t) => now - t < hourMs);
+  if (hourTimestamps.length >= limitPerHour) {
+    const oldest = hourTimestamps[0] ?? now;
+    const retryAfter = Math.max(1, Math.ceil((oldest + hourMs - now) / 1000));
+    ipHourBuckets.set(ip, hourTimestamps);
+    return {
+      allowed: false,
+      retryAfter,
+      reason: 'Bạn đã đạt giới hạn lượt dịch trong giờ này. Vui lòng thử lại sau ít phút.',
+    };
+  }
+
+  minTimestamps.push(now);
+  hourTimestamps.push(now);
+  dailyRequestCount += 1;
+  ipMinuteBuckets.set(ip, minTimestamps);
+  ipHourBuckets.set(ip, hourTimestamps);
 
   // Prevent unbounded growth on long-lived isolates
-  if (ipBuckets.size > 5000) {
-    for (const [key, list] of ipBuckets.entries()) {
-      if (list.every((t) => now - t >= windowMs)) {
-        ipBuckets.delete(key);
+  if (ipMinuteBuckets.size > 3000) {
+    for (const [key, list] of ipMinuteBuckets.entries()) {
+      if (list.every((t) => now - t >= minuteMs)) {
+        ipMinuteBuckets.delete(key);
+      }
+    }
+  }
+  if (ipHourBuckets.size > 3000) {
+    for (const [key, list] of ipHourBuckets.entries()) {
+      if (list.every((t) => now - t >= hourMs)) {
+        ipHourBuckets.delete(key);
       }
     }
   }
@@ -78,13 +124,29 @@ function checkRateLimit(ip: string, limitPerMinute: number): { allowed: boolean;
   return { allowed: true, retryAfter: 0 };
 }
 
-function corsHeaders(env: Env, origin: string | null): Record<string, string> {
-  const allowed = env.ALLOWED_ORIGINS?.trim() || '*';
-  let allowOrigin = '*';
-  if (allowed !== '*' && origin) {
-    const allowedList = allowed.split(',').map((s) => s.trim());
-    allowOrigin = allowedList.includes(origin) ? origin : allowedList[0] || '*';
+function isOriginAllowed(env: Env, origin: string | null): boolean {
+  const allowed = env.ALLOWED_ORIGINS?.trim() || 'chrome-extension://';
+  if (allowed === '*') return true;
+
+  // Reject normal web origins when restricted to extension origins
+  if (!origin) return true; // Chrome extension service worker fetch may omit Origin
+  const rules = allowed.split(',').map((s) => s.trim()).filter(Boolean);
+  return rules.some((rule) =>
+    rule.endsWith('://') ? origin.startsWith(rule) : origin === rule,
+  );
+}
+
+function constantTimeEquals(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
   }
+  return diff === 0;
+}
+
+function corsHeaders(env: Env, origin: string | null): Record<string, string> {
+  const allowOrigin = origin && isOriginAllowed(env, origin) ? origin : 'chrome-extension://*';
   return {
     'Access-Control-Allow-Origin': allowOrigin,
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
@@ -199,12 +261,8 @@ export default {
     }
 
     if (request.method === 'GET' && (url.pathname === '/health' || url.pathname === '/')) {
-      const configured = Boolean(env.GEMINI_API_KEY?.trim());
-      return jsonResponse(
-        { ok: configured, service: 'lenscontext-proxy', configured },
-        configured ? 200 : 503,
-        cors,
-      );
+      const ok = Boolean(env.GEMINI_API_KEY?.trim());
+      return jsonResponse({ ok }, ok ? 200 : 503, cors);
     }
 
     if (request.method !== 'POST' || url.pathname !== '/translate') {
@@ -215,17 +273,33 @@ export default {
       );
     }
 
-    // Optional shared client token check
+    // Block cross-origin requests from regular websites
+    if (!isOriginAllowed(env, origin)) {
+      return jsonResponse(
+        {
+          ok: false,
+          error: {
+            code: 'INVALID_API_KEY',
+            status: 403,
+            message: 'Nguồn truy cập không được phép.',
+          },
+        },
+        403,
+        cors,
+      );
+    }
+
+    // Shared client token check (blocks unauthorized direct curl/bot abuse)
     if (env.CLIENT_TOKEN?.trim()) {
       const provided = request.headers.get('X-LensContext-Token') ?? '';
-      if (provided !== env.CLIENT_TOKEN.trim()) {
+      if (!constantTimeEquals(provided, env.CLIENT_TOKEN.trim())) {
         return jsonResponse(
           {
             ok: false,
             error: {
               code: 'INVALID_API_KEY',
               status: 401,
-              message: 'Token xác thực proxy không hợp lệ.',
+              message: 'Yêu cầu không hợp lệ.',
             },
           },
           401,
@@ -249,13 +323,15 @@ export default {
       );
     }
 
-    // Rate limit per IP
+    // 3-tier rate limit (per-minute IP, per-hour IP, daily circuit breaker)
     const ip =
       request.headers.get('CF-Connecting-IP') ||
       request.headers.get('X-Forwarded-For')?.split(',')[0]?.trim() ||
       'unknown';
-    const limit = Math.max(1, Number(env.RATE_LIMIT_PER_MINUTE) || 30);
-    const rl = checkRateLimit(ip, limit);
+    const limitMin = Math.max(1, Number(env.RATE_LIMIT_PER_MINUTE) || 15);
+    const limitHour = Math.max(1, Number(env.RATE_LIMIT_PER_HOUR) || 120);
+    const dailyMax = Math.max(1, Number(env.DAILY_MAX_REQUESTS) || 1500);
+    const rl = checkRateLimit(ip, limitMin, limitHour, dailyMax);
     if (!rl.allowed) {
       return jsonResponse(
         {
@@ -263,7 +339,9 @@ export default {
           error: {
             code: 'RATE_LIMIT',
             status: 429,
-            message: `Bạn đang gửi yêu cầu quá nhanh. Vui lòng thử lại sau ${rl.retryAfter} giây.`,
+            message:
+              rl.reason ||
+              `Bạn đang gửi yêu cầu quá nhanh. Vui lòng thử lại sau ${rl.retryAfter} giây.`,
           },
         },
         429,
@@ -319,8 +397,8 @@ export default {
         text: [
           `Target language: ${targetLanguage}`,
           `<page_title>${(payload.pageTitle || 'Webpage').slice(0, 200)}</page_title>`,
-          `<surrounding_context>${(payload.surroundingContext || '').slice(0, 900)}</surrounding_context>`,
-          `<target_text>${(payload.targetText || '').slice(0, 4000)}</target_text>`,
+          `<surrounding_context>${(payload.surroundingContext || '').slice(0, 750)}</surrounding_context>`,
+          `<target_text>${(payload.targetText || '').slice(0, 2000)}</target_text>`,
           'Translate ONLY <target_text> accurately in context into the target language.',
         ].join('\n'),
       });

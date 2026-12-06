@@ -13,10 +13,11 @@ enabled = true
 enabled = true
 
 [vars]
-RATE_LIMIT_PER_MINUTE = "30"
-ALLOWED_ORIGINS = "*"
+RATE_LIMIT_PER_MINUTE = "15"
+RATE_LIMIT_PER_HOUR = "120"
+DAILY_MAX_REQUESTS = "1500"
+ALLOWED_ORIGINS = "chrome-extension://"
 
-# Secrets to set via CLI (never commit real keys):
+# Secrets to set via CLI (never commit real values):
 #   npx wrangler secret put GEMINI_API_KEY
-# Optional shared client token to prevent unauthorized callers:
 #   npx wrangler secret put CLIENT_TOKEN
