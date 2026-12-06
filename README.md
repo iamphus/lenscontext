@@ -1,73 +1,94 @@
+<div align="center">
+
+<img src="./public/icons/icon128.png" alt="LensContext Logo" width="76" height="76" />
+
 # LensContext
 
-**High-accuracy, context-aware Chrome Extension (Manifest V3) for webpage text translation and lossless Retina region OCR.**
+**Context-aware text translation & lossless Retina region OCR for Chrome.**
 
-Built with TypeScript, React 19, Tailwind CSS (isolated inside Shadow DOM), and a lightweight Cloudflare Workers edge proxy powered by Gemini.
-
-![Manifest V3](https://img.shields.io/badge/Chrome-Manifest%20V3-111113?style=flat-square)
-![TypeScript](https://img.shields.io/badge/TypeScript-5.8-111113?style=flat-square)
-![Cloudflare Workers](https://img.shields.io/badge/Proxy-Cloudflare%20Workers-111113?style=flat-square)
-![License](https://img.shields.io/badge/License-MIT-111113?style=flat-square)
-
-<p align="center">
-  <img src="./docs/demo.gif" alt="LensContext Demo — Context Highlight Translation and Region Snip OCR" width="900" />
+<p>
+  <img src="https://img.shields.io/badge/Chrome-Manifest%20V3-4285F4?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Chrome Manifest V3" />
+  <img src="https://img.shields.io/badge/TypeScript-5.8-3178C6?style=for-the-badge&logo=typescript&logoColor=white" alt="TypeScript" />
+  <img src="https://img.shields.io/badge/React-19-20232A?style=for-the-badge&logo=react&logoColor=61DAFB" alt="React 19" />
+  <img src="https://img.shields.io/badge/Tailwind_CSS-3.4-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white" alt="Tailwind CSS" />
+  <img src="https://img.shields.io/badge/Cloudflare-Workers-F38020?style=for-the-badge&logo=cloudflareworkers&logoColor=white" alt="Cloudflare Workers" />
+  <img src="https://img.shields.io/badge/Gemini-3.x_Flash-1A73E8?style=for-the-badge&logo=googlegemini&logoColor=white" alt="Gemini API" />
+  <img src="https://img.shields.io/badge/License-MIT-10B981?style=for-the-badge" alt="MIT License" />
 </p>
 
----
+<p>
+  <a href="#-features">Features</a> •
+  <a href="#%EF%B8%8F-architecture">Architecture</a> •
+  <a href="#-quick-start-self-host-in-3-minutes">Quick Start</a> •
+  <a href="#%EF%B8%8F-usage--shortcuts">Shortcuts</a> •
+  <a href="#-security--privacy">Security</a>
+</p>
 
-## Why LensContext?
+<br />
 
-Most browser translators either translate selected words out of context (mangling technical jargon, idioms, and pronouns) or fail completely on images, manga, PDFs, charts, and paused videos.
+<img src="./docs/demo.gif" alt="LensContext Demo — Context Highlight Translation and Region Snip OCR" width="900" />
 
-**LensContext** solves both in a minimal, zero-clutter monochrome interface:
-
-1. **Context Highlight Translation**
-   - Extracts `document.title` + ~600 characters of surrounding parent paragraph text alongside your selection so idioms, pronouns, and domain terms (software engineering, finance, manga, legal, medical) are translated accurately.
-   - **Hybrid 2-stage speed:** shows an instant preview in `~0.3s`, then seamlessly refines into a domain-aware Gemini translation (`~0.9–2.0s`), backed by an in-memory LRU cache (`0ms` on repeat lookups).
-   - Ignores `<input>`, `<textarea>`, and `contenteditable` fields so it never gets in the way while typing.
-
-2. **Lossless Region Snip & OCR (`Alt + X`)**
-   - Full-viewport crosshair overlay with a crisp 4-panel cutout (keeps the selected region 100% un-dimmed) and live pixel dimensions (`W × H`).
-   - **Retina / Windows DPI-aware cropping:** multiplies CSS coordinates by `window.devicePixelRatio` on an offscreen `<canvas>` and exports strictly lossless `image/png`.
-   - **Small-text 2x upscaling:** regions shorter than `80px` are automatically upscaled `2x` with `imageSmoothingQuality = 'high'` before OCR.
-   - Includes a collapsible **"Xem chữ gốc"** (Inspect OCR source text) toggle and a 1-click **Snip Again** button for reading manga, slides, or PDFs continuously.
-
-3. **Daily-Driver Convenience**
-   - **2-Tier Model Strategy:** Fast `gemini-3.1-flash-lite` (`thinkingLevel: MINIMAL`) by default + on-demand **Pro** deep translation (`gemini-3.5-flash-lite`, `thinkingLevel: MEDIUM`) inside the popover.
-   - **Draggable, Pin-able Popover:** Smart viewport clamping, `Pin` to keep open while scrolling, inline target-language switcher, 1-click Copy, and native Web Speech API **TTS playback**.
-   - **Right-Click Context Menus:** Translate selection or trigger Region Snip right from Chrome's context menu.
-   - **Per-Site Exclusion & Local History:** One-click "Disable on this site" toggle + local 20-item recent translation history stored strictly in `chrome.storage.local`.
-   - **True Style Isolation:** All injected UI renders inside an open Shadow DOM (`<lenscontext-root>`) with `rem`→`px` PostCSS conversion so host website CSS never breaks the layout.
+</div>
 
 ---
 
-## Architecture
+## ✨ Features
 
-```text
-Webpage (Content Script / Shadow DOM)
-  ├── Text Highlight ──► contextExtractor (~600 chars + pageTitle)
-  └── Region Snip    ──► chrome.tabs.captureVisibleTab (PNG) ─► Retina Canvas Crop (2x if h < 80px)
-                                          │
-                                          ▼
-                       Background Service Worker (LRU Cache + Context Menus)
-                         ├── Instant Preview (~0.3s) ──► Quick Translate (Text Mode)
-                         └── Context AI & OCR        ──► Cloudflare Worker Proxy (Singapore placement)
-                                                           ├── Origin Guard (chrome-extension://)
-                                                           ├── X-LensContext-Token auth
-                                                           ├── 3-Tier Rate Limits (min / hour / day)
-                                                           └── Gemini API (Secrets stored server-side)
+> [!TIP]
+> **Built for real-world reading:** LensContext automatically switches between **English** and **Vietnamese** UI based on your browser locale (with an instant `Auto / EN / VI` toggle in the Popup).
+
+| Capability | What Makes It Different |
+| :--- | :--- |
+| 🎯 **Context Highlight Translation** | Sends `document.title` + ~600 characters of surrounding paragraph context so idioms, pronouns, and domain jargon (engineering, finance, legal, manga) translate naturally. |
+| ⚡ **Hybrid 0.3s Speed** | Displays an instant preview in `~0.3s`, then smoothly upgrades to a domain-aware Gemini translation (`~0.9–2.0s`), with `0ms` LRU cache on repeat lookups. |
+| 🖼️ **Lossless Retina Region OCR (`Alt + X`)** | 4-panel cutout crosshair overlay, `window.devicePixelRatio`-scaled `<canvas>` PNG cropping, and automatic **2× high-quality upscaling** for small text (`< 80px`). |
+| 🧠 **2-Tier Model Strategy** | Fast `gemini-3.1-flash-lite` (`MINIMAL` thinking) by default + one-click **Pro** (`gemini-3.5-flash-lite`, `MEDIUM` thinking) inside the popover for complex text. |
+| 📌 **Daily-Driver Popover** | Draggable & viewport-clamped, **Pin** to keep open while scrolling, inline target-language switcher, **Inspect source** OCR check, **Snip Again**, 1-click Copy, and native **TTS playback**. |
+| 🛡️ **Zero-Leak Shadow DOM UI** | Isolated inside `<lenscontext-root>` with `rem`→`px` PostCSS conversion, auto Light/Dark sync, per-site exclusion toggle, right-click context menus, and 20-item local history. |
+
+---
+
+## 🏗️ Architecture
+
+```mermaid
+flowchart LR
+    subgraph Web["Webpage (Shadow DOM)"]
+        HL["Text Highlight\n(~600ch + pageTitle)"]
+        SNIP["Region Snip (Alt+X)\nRetina PNG + 2x <80px"]
+        POP["Draggable Popover\nPin · TTS · Pro · OCR"]
+    end
+
+    subgraph SW["MV3 Service Worker"]
+        CACHE["LRU Cache (0ms)"]
+        QUICK["Instant Preview (~0.3s)"]
+    end
+
+    subgraph Edge["Cloudflare Worker (Singapore)"]
+        GUARD["Origin Guard + Token\n3-Tier Rate Limits"]
+        GEMINI["Gemini 3.x API\n(Server Secret)"]
+    end
+
+    HL --> CACHE
+    SNIP --> CACHE
+    CACHE -->|Text Preview| QUICK --> POP
+    CACHE -->|Context AI & OCR| GUARD --> GEMINI --> POP
+
+    style Web fill:#f8fafc,stroke:#94a3b8,color:#0f172a
+    style SW fill:#eff6ff,stroke:#3b82f6,color:#1e3a8a
+    style Edge fill:#fff7ed,stroke:#f97316,color:#7c2d12
+    style GEMINI fill:#ecfdf5,stroke:#10b981,color:#065f46
 ```
 
 ---
 
-## Quick Start (Self-Host in 3 Minutes)
+## 🚀 Quick Start (Self-Host in 3 Minutes)
 
-You can run LensContext with your own free **Cloudflare Workers** + **Google AI Studio (Gemini)** account so end users need **zero setup**.
+Run LensContext on your own free **Cloudflare Workers** + **Google AI Studio** account so end users get a **100% zero-setup** experience.
 
 ### Prerequisites
-- Node.js `>= 20`
-- A free [Google AI Studio API Key](https://aistudio.google.com/apikey)
-- A free [Cloudflare account](https://dash.cloudflare.com/) (Workers Free Plan includes 100,000 requests/day)
+- **Node.js `>= 20`**
+- Free [Google AI Studio API Key](https://aistudio.google.com/apikey)
+- Free [Cloudflare Account](https://dash.cloudflare.com/) *(100,000 free Worker requests/day)*
 
 ### 1. Clone & Install
 ```bash
@@ -84,106 +105,100 @@ npx wrangler login
 npx wrangler secret put GEMINI_API_KEY
 ```
 
-*(Recommended)* Protect your Worker from unauthorized callers with a random client token:
+> [!IMPORTANT]
+> **Protect your quota:** Always set a random `CLIENT_TOKEN` secret so unauthorized scripts cannot call your Worker endpoint directly.
+
 ```bash
-# Generate a random token and upload it as a Cloudflare secret
+# Generate a random 32-char token & upload to Cloudflare Secrets
 node -e "console.log(require('crypto').randomBytes(24).toString('base64url'))"
 npx wrangler secret put CLIENT_TOKEN
-```
 
-Deploy the Worker (configured with `gcp:asia-southeast1` placement to avoid unsupported-region edge routing):
-```bash
+# Deploy Worker (pinned to Singapore gcp:asia-southeast1 for low latency & full Gemini availability)
 npx wrangler deploy
 ```
 
-Copy your deployed Worker URL, e.g. `https://lenscontext-proxy.<your-subdomain>.workers.dev`.
-
-### 3. Configure `.env` & Build the Extension
-Return to the repository root, copy `.env.example` to `.env`, and fill in your Worker URL (and optional token):
-
+### 3. Configure `.env` & Build
 ```bash
 cd ..
 cp .env.example .env
 ```
 
+Edit `.env` with your deployed Worker URL and token:
 ```env
 VITE_PROXY_URL=https://lenscontext-proxy.<your-subdomain>.workers.dev
 VITE_PROXY_TOKEN=your_generated_client_token
 ```
 
-Run typecheck, unit tests, and build:
+Verify and build:
 ```bash
-npm run verify
+npm run verify   # TypeScript check + 24 Vitest unit tests + production build -> dist/
+npm run zip      # Also packages release/lenscontext-v1.0.0.zip for Chrome Web Store
 ```
 
-Or build + create a Chrome Web Store-ready `.zip` archive in `release/`:
-```bash
-npm run zip
-```
-
-### 4. Load into Google Chrome
-1. Open `chrome://extensions` and enable **Developer mode** (top-right).
-2. Click **Load unpacked** and select the generated `dist/` folder.
-3. Pin **LensContext** to your Chrome toolbar.
+### 4. Load into Chrome
+1. Open `chrome://extensions` and enable **Developer mode**.
+2. Click **Load unpacked** → select the `dist/` folder.
+3. Pin **LensContext** to your toolbar and start translating.
 
 ---
 
-## Usage & Shortcuts
+## ⌨️ Usage & Shortcuts
 
-| Action | How to Trigger |
+| Action | Trigger |
 | :--- | :--- |
-| **Translate Highlighted Text** | Highlight any text → click **Dịch** *(or switch to **Dịch ngay** in the Popup for instant highlight translation)* |
-| **Right-Click Translate** | Select text → Right-click → **Dịch với LensContext** |
-| **Region Snip & OCR** | Press `Alt + X`, click **Chụp dịch** in the Popup, or Right-click → **Chụp vùng ảnh dịch** |
-| **Snip Next Region** | Click the Crop icon in the Popover header (Snip Mode) |
-| **Deep Translation (Pro)** | Click **Pro** in the Popover header to re-run with deeper reasoning |
-| **Cancel / Close** | Press `Esc` |
+| **Translate Highlighted Text** | Highlight text → click **Translate** *(or switch to **Instant** in Popup)* |
+| **Right-Click Menu** | Select text → Right-click → **Translate with LensContext** |
+| **Region Snip & OCR** | Press `Alt + X`, click **Snip OCR** in Popup, or Right-click → **Snip & Translate Region** |
+| **Snip Next Region** | Click the Crop icon on the Popover header |
+| **Deep Translation (Pro)** | Click **Pro** on the Popover header |
+| **Close / Cancel** | Press `Esc` |
 
-> Tip: You can customize the `Alt + X` shortcut anytime at `chrome://extensions/shortcuts`.
-
----
-
-## Security & Privacy Model
-
-- **Zero secrets in the repo:** `.env`, `dist/`, `release/`, and `.wrangler/` are gitignored. `GEMINI_API_KEY` and `CLIENT_TOKEN` live exclusively in Cloudflare Secrets.
-- **Abuse protection on Worker:** Enforces `chrome-extension://` Origin checks, constant-time `X-LensContext-Token` verification, payload size caps (`3 MB` PNG / `2,000` chars text), and 3-tier rate limiting (`15 req/min`, `120 req/hour`, `1,500 req/day`).
-- **Stateless proxy:** Request payloads and images are forwarded directly to Gemini and never persisted to any database.
-- **Built-in Privacy Policy endpoint:** The Worker serves a Chrome Web Store-ready Privacy Policy page at `GET /privacy`.
+> [!NOTE]
+> Customize the global shortcut anytime at `chrome://extensions/shortcuts`.
 
 ---
 
-## Project Structure
+## 🔒 Security & Privacy
+
+- **Zero secrets in Git:** `.env`, `dist/`, `release/`, and `.wrangler/` are strictly gitignored. API keys and client tokens live only in Cloudflare Encrypted Secrets.
+- **Defense-in-depth Worker proxy:** Enforces `chrome-extension://` Origin checks (`403`), constant-time `X-LensContext-Token` verification (`401`), payload caps (`3 MB` PNG / `2,000` chars), and 3-tier rate limits (`15/min`, `120/hr`, `1,500/day`).
+- **Stateless & Private:** Translations are never stored on any remote server. Preferences and recent history (up to 20 items) stay strictly in `chrome.storage.local`.
+- **Built-in Privacy Policy:** Served automatically at `GET /privacy` for Chrome Web Store submission.
+
+---
+
+<details>
+<summary><strong>📁 Project Structure & NPM Scripts</strong></summary>
 
 ```text
 ├── manifest.json              # Chrome Extension Manifest V3 source
+├── docs/demo.gif              # Animated feature demo (845 KiB)
 ├── scripts/
-│   ├── build.ts               # Multi-entry Vite build (popup, SW, Shadow DOM IIFE)
-│   ├── zip.ts                 # Release .zip packager for Chrome Web Store
+│   ├── build.ts               # Multi-entry Vite build (Popup, SW, Shadow DOM IIFE)
+│   ├── zip.ts                 # Chrome Web Store .zip packager
 │   └── generate-icons.mjs     # Procedural monochrome icon generator (16–128px)
 ├── src/
 │   ├── background/            # MV3 Service Worker (capture, menus, LRU cache, routing)
 │   ├── content/               # Shadow DOM root, HighlightTrigger, SnipOverlay, TranslationPopover
-│   ├── popup/                 # Single-screen Settings + Recent History UI
-│   ├── lib/                   # contextExtractor, imageCropper, gemini, proxy, tts, storage, history
-│   └── types/                 # Shared strict TypeScript contracts
-├── tests/                     # Vitest unit tests (23 tests across 6 suites)
+│   ├── popup/                 # Settings + Recent History UI (Auto EN/VI)
+│   ├── lib/                   # contextExtractor, imageCropper, gemini, proxy, i18n, tts, storage, history
+│   └── types/                 # Strict TypeScript contracts
+├── tests/                     # Vitest unit tests (24 tests across 6 suites)
 └── worker/                    # Cloudflare Worker proxy (wrangler.toml + src/index.ts)
 ```
 
----
-
-## Scripts
-
 ```bash
-npm run typecheck   # TypeScript strict check (tsc --noEmit)
-npm run test        # Run Vitest unit tests (23 tests)
+npm run typecheck   # Strict TypeScript check (tsc --noEmit)
+npm run test        # Run all 24 Vitest unit tests
 npm run build       # Build dist/ ready for Load Unpacked
 npm run verify      # typecheck + test + build
 npm run zip         # verify + package release/lenscontext-v<version>.zip
 ```
 
+</details>
+
 ---
 
-## License
+## 📄 License
 
-MIT
+MIT © LensContext
