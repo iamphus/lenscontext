@@ -1,0 +1,75 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --lc-surface: #FFFFFF;
+  --lc-surface-secondary: #F7F7F8;
+  --lc-surface-hover: #EFEFF1;
+  --lc-text: #111113;
+  --lc-text-muted: #6E6E77;
+  --lc-text-subtle: #9A9AA3;
+  --lc-border: rgba(0, 0, 0, 0.08);
+  --lc-border-strong: rgba(0, 0, 0, 0.14);
+  --lc-accent: #111113;
+  --lc-accent-fg: #FFFFFF;
+  --lc-success: #059669;
+  --lc-danger: #DC2626;
+  --lc-shimmer-base: #EFEFF1;
+  --lc-shimmer-highlight: #F8F8FA;
+  --lc-shadow-popover: 0 4px 16px rgba(0, 0, 0, 0.08), 0 1px 3px rgba(0, 0, 0, 0.05);
+  --lc-shadow-trigger: 0 2px 8px rgba(0, 0, 0, 0.1);
+}
+
+[data-theme="dark"] {
+  --lc-surface: #141416;
+  --lc-surface-secondary: #1C1C1F;
+  --lc-surface-hover: #242428;
+  --lc-text: #F4F4F6;
+  --lc-text-muted: #8E8E98;
+  --lc-text-subtle: #666670;
+  --lc-border: rgba(255, 255, 255, 0.09);
+  --lc-border-strong: rgba(255, 255, 255, 0.16);
+  --lc-accent: #F4F4F6;
+  --lc-accent-fg: #111113;
+  --lc-success: #10B981;
+  --lc-danger: #F87171;
+  --lc-shimmer-base: #1E1E22;
+  --lc-shimmer-highlight: #2A2A30;
+  --lc-shadow-popover: 0 6px 20px rgba(0, 0, 0, 0.36), 0 1px 3px rgba(0, 0, 0, 0.24);
+  --lc-shadow-trigger: 0 2px 10px rgba(0, 0, 0, 0.32);
+}
+
+html,
+body,
+#root {
+  width: 100vw;
+  height: 100vh;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background: #141416;
+  font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+@keyframes lc-shimmer {
+  0% { background-position: -240px 0; }
+  100% { background-position: 240px 0; }
+}
+
+.lc-skeleton {
+  background: linear-gradient(
+    90deg,
+    var(--lc-shimmer-base) 25%,
+    var(--lc-shimmer-highlight) 50%,
+    var(--lc-shimmer-base) 75%
+  );
+  background-size: 480px 100%;
+  animation: lc-shimmer 1.35s ease-in-out infinite;
+}
+
+.lc-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--lc-border-strong) transparent;
+}

@@ -15,7 +15,7 @@ enabled = true
 [vars]
 RATE_LIMIT_PER_MINUTE = "15"
 RATE_LIMIT_PER_HOUR = "120"
-DAILY_MAX_REQUESTS = "1500"
+DAILY_MAX_REQUESTS = "2500"
 ALLOWED_ORIGINS = "chrome-extension://"
 
 # Secrets to set via CLI (never commit real values):

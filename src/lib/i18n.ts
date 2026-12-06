@@ -22,6 +22,8 @@ export interface UiStrings {
   uiLanguageLabel: string;
   uiLangAuto: string;
   shortcutLabel: string;
+  shortcutChangeTitle: string;
+  shortcutNotSet: string;
 
   // Popup history
   historyEmptyTitle: string;
@@ -73,6 +75,7 @@ export interface UiStrings {
   errStartFailed: string;
   errSnipStartFailed: string;
   errImageServiceUnavailable: string;
+  errFileUrlAccess: string;
 }
 
 const VI_STRINGS: UiStrings = {
@@ -94,6 +97,8 @@ const VI_STRINGS: UiStrings = {
   uiLanguageLabel: 'Ngôn ngữ UI',
   uiLangAuto: 'Auto',
   shortcutLabel: 'Phím tắt chụp vùng ảnh',
+  shortcutChangeTitle: 'Bấm để đổi phím tắt trong Chrome',
+  shortcutNotSet: 'Chưa gán',
 
   historyEmptyTitle: 'Chưa có bản dịch gần đây',
   historyEmptyDesc:
@@ -140,6 +145,8 @@ const VI_STRINGS: UiStrings = {
   errStartFailed: 'Không thể khởi chạy trên trang này. Hãy thử tải lại trang.',
   errSnipStartFailed: 'Không thể kích hoạt chụp vùng trên tab hiện tại.',
   errImageServiceUnavailable: 'Dịch vụ nhận diện ảnh tạm thời gián đoạn. Vui lòng thử lại.',
+  errFileUrlAccess:
+    'Để dịch file PDF trên máy, hãy bật "Cho phép truy cập vào URL tệp" (Allow access to file URLs) trong chrome://extensions.',
 };
 
 const EN_STRINGS: UiStrings = {
@@ -161,6 +168,8 @@ const EN_STRINGS: UiStrings = {
   uiLanguageLabel: 'Interface',
   uiLangAuto: 'Auto',
   shortcutLabel: 'Region Snip shortcut',
+  shortcutChangeTitle: 'Click to customize shortcut in Chrome',
+  shortcutNotSet: 'Not set',
 
   historyEmptyTitle: 'No recent translations',
   historyEmptyDesc:
@@ -207,6 +216,8 @@ const EN_STRINGS: UiStrings = {
   errStartFailed: 'Unable to start on this page. Please refresh and try again.',
   errSnipStartFailed: 'Unable to launch Region Snip on the active tab.',
   errImageServiceUnavailable: 'Image OCR service is temporarily unavailable. Please retry.',
+  errFileUrlAccess:
+    'To translate local PDF files, enable "Allow access to file URLs" for LensContext in chrome://extensions.',
 };
 
 export const UI_STRINGS: Record<ResolvedUiLanguage, UiStrings> = {

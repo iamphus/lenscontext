@@ -46,6 +46,7 @@ export const Popup: React.FC = () => {
   const [settings, setSettings] = useState<ExtensionSettings>(DEFAULT_SETTINGS);
   const [history, setHistory] = useState<HistoryEntry[]>([]);
   const [currentHost, setCurrentHost] = useState<string>('');
+  const [snipShortcut, setSnipShortcut] = useState<string>('Alt+X');
   const [snipError, setSnipError] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [resolvedTheme, setResolvedTheme] = useState<'light' | 'dark'>(() =>
@@ -75,6 +76,16 @@ export const Popup: React.FC = () => {
           }
         } catch {
           // Ignore invalid URLs
+        }
+      })
+      .catch(() => {});
+
+    chrome.commands
+      ?.getAll()
+      .then((cmds) => {
+        const snipCmd = cmds.find((c) => c.name === 'trigger-snip');
+        if (snipCmd) {
+          setSnipShortcut(snipCmd.shortcut || '');
         }
       })
       .catch(() => {});
@@ -415,18 +426,32 @@ export const Popup: React.FC = () => {
 
           <div className="h-[1px] bg-hairline" />
 
-          {/* Shortcut Hint Footer */}
+          {/* Shortcut Hint Footer — reads real Chrome binding & opens chrome://extensions/shortcuts on click */}
           <footer className="flex items-center justify-between text-[12px] text-ink-muted">
             <span>{strings.shortcutLabel}</span>
-            <div className="flex items-center gap-[4px]">
-              <kbd className="rounded-[4px] border border-hairline bg-surface-secondary px-[6px] py-[2px] font-mono text-[11px] font-medium text-ink">
-                Alt
-              </kbd>
-              <span className="text-ink-subtle">+</span>
-              <kbd className="rounded-[4px] border border-hairline bg-surface-secondary px-[6px] py-[2px] font-mono text-[11px] font-medium text-ink">
-                X
-              </kbd>
-            </div>
+            <button
+              type="button"
+              onClick={() => {
+                void chrome.tabs.create({ url: 'chrome://extensions/shortcuts' });
+              }}
+              title={strings.shortcutChangeTitle}
+              className="flex items-center gap-[4px] rounded-[5px] px-[4px] py-[2px] transition-colors hover:bg-surface-hover cursor-pointer"
+            >
+              {snipShortcut ? (
+                snipShortcut.split('+').map((key, idx, arr) => (
+                  <React.Fragment key={`${key}-${idx}`}>
+                    <kbd className="rounded-[4px] border border-hairline bg-surface-secondary px-[6px] py-[2px] font-mono text-[11px] font-medium text-ink">
+                      {key.trim()}
+                    </kbd>
+                    {idx < arr.length - 1 && <span className="text-ink-subtle">+</span>}
+                  </React.Fragment>
+                ))
+              ) : (
+                <span className="text-[11.5px] font-medium text-ink-muted underline decoration-dotted">
+                  {strings.shortcutNotSet}
+                </span>
+              )}
+            </button>
           </footer>
         </main>
       ) : (

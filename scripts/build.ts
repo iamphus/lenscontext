@@ -48,6 +48,31 @@ async function buildExtension() {
     },
   });
 
+  // 1b. Build PDF / Restricted-Tab Fallback Snip Page
+  console.log('[LensContext] Building fallback snip page...');
+  await build({
+    configFile: false,
+    root: resolve(rootDir, 'src/snip'),
+    base: './',
+    plugins: [react()],
+    css: {
+      postcss: resolve(rootDir, 'postcss.config.js'),
+    },
+    resolve: {
+      alias: { '@': resolve(rootDir, 'src') },
+    },
+    define: sharedDefines,
+    build: {
+      outDir: resolve(distDir, 'snip'),
+      emptyOutDir: true,
+      sourcemap: false,
+      minify: 'esbuild',
+      rollupOptions: {
+        input: resolve(rootDir, 'src/snip/index.html'),
+      },
+    },
+  });
+
   // 2. Build Background Service Worker (single self-contained ES module)
   console.log('[LensContext] Building background service worker...');
   await build({

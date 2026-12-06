@@ -53,11 +53,24 @@ const RESPONSE_SCHEMA = {
   required: ['detected_text', 'domain', 'translation', 'note'],
 } as const;
 
-// Multi-tier per-isolate rate limiter (per-minute IP, per-hour IP, daily circuit breaker)
+// Multi-tier per-isolate rate limiter + adaptive hedge throttle to protect Gemini quota
 const ipMinuteBuckets = new Map<string, number[]>();
 const ipHourBuckets = new Map<string, number[]>();
+let globalMinuteTimestamps: number[] = [];
+let lastUpstream429At = 0;
 let dailyWindowDay = '';
 let dailyRequestCount = 0;
+
+function shouldEnableHedging(): boolean {
+  const now = Date.now();
+  // Disable hedging for 5 minutes after any upstream 429 to conserve Gemini RPM
+  if (now - lastUpstream429At < 5 * 60_000) {
+    return false;
+  }
+  globalMinuteTimestamps = globalMinuteTimestamps.filter((t) => now - t < 60_000);
+  // Under heavy load (>= 8 req/min globally), avoid duplicate hedged calls
+  return globalMinuteTimestamps.length < 8;
+}
 
 function checkRateLimit(
   ip: string,
@@ -104,6 +117,7 @@ function checkRateLimit(
 
   minTimestamps.push(now);
   hourTimestamps.push(now);
+  globalMinuteTimestamps.push(now);
   dailyRequestCount += 1;
   ipMinuteBuckets.set(ip, minTimestamps);
   ipHourBuckets.set(ip, hourTimestamps);
@@ -313,10 +327,11 @@ async function raceHedgedGemini(params: {
   buildBody: (includeThinking: boolean, includeMediaRes: boolean) => string;
   timeoutMs: number;
   streaming: boolean;
+  allowHedge: boolean;
 }): Promise<{ response: Response; modelId: string }> {
-  const { candidates, apiKey, buildBody, timeoutMs, streaming } = params;
+  const { candidates, apiKey, buildBody, timeoutMs, streaming, allowHedge } = params;
 
-  if (candidates.length === 1) {
+  if (candidates.length === 1 || !allowHedge) {
     const response = await fetchGeminiWithThinkingFallback(
       candidates[0],
       apiKey,
@@ -324,6 +339,9 @@ async function raceHedgedGemini(params: {
       timeoutMs,
       streaming,
     );
+    if (response.status === 429) {
+      lastUpstream429At = Date.now();
+    }
     return { response, modelId: candidates[0] };
   }
 
@@ -608,6 +626,7 @@ export default {
     }
 
     const candidates = MODEL_CANDIDATES[tier];
+    const allowHedge = tier === 'flash' && shouldEnableHedging();
     const thinkingLevel = tier === 'pro' ? 'MEDIUM' : 'MINIMAL';
     const upstreamTimeoutMs =
       payload.mode === 'image' ? UPSTREAM_TIMEOUT_IMAGE_MS : UPSTREAM_TIMEOUT_TEXT_MS;
@@ -647,7 +666,12 @@ export default {
           buildBody: buildStreamBody,
           timeoutMs: upstreamTimeoutMs,
           streaming: true,
+          allowHedge,
         });
+
+        if (upstream.status === 429) {
+          lastUpstream429At = Date.now();
+        }
 
         if (!upstream.ok || !upstream.body) {
           const errJson = (await upstream.json().catch(() => null)) as UpstreamGeminiJson | null;
@@ -806,7 +830,11 @@ export default {
         buildBody: buildJsonBody,
         timeoutMs: upstreamTimeoutMs,
         streaming: false,
+        allowHedge,
       });
+      if (upstream.status === 429) {
+        lastUpstream429At = Date.now();
+      }
       const upstreamMs = Date.now() - upstreamStart;
       const upstreamJson = (await upstream.json().catch(() => null)) as UpstreamGeminiJson | null;
 

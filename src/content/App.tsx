@@ -442,7 +442,13 @@ export const App: React.FC<AppProps> = ({ hostElement }) => {
         return false;
       }
       if (message?.type === 'START_SNIP') {
+        // Only the top-level frame draws the full-viewport crosshair Snip Overlay
+        if (window !== window.top) {
+          return false;
+        }
         requestIdRef.current += 1;
+        activePortRef.current?.disconnect();
+        activePortRef.current = null;
         setPendingSelection(null);
         setPopover(null);
         setSnipping(true);
@@ -450,9 +456,9 @@ export const App: React.FC<AppProps> = ({ hostElement }) => {
         return false;
       }
       if (message?.type === 'TRANSLATE_SELECTION') {
-        setPendingSelection(null);
         const extracted = extractSelectionContext(window.getSelection(), hostElement);
         if (extracted) {
+          setPendingSelection(null);
           void executeTranslation(
             extracted.rect,
             {
@@ -463,7 +469,12 @@ export const App: React.FC<AppProps> = ({ hostElement }) => {
             },
             'flash',
           );
-        } else if (message.selectionText?.trim()) {
+          sendResponse({ ok: true });
+          return false;
+        }
+        // Only top frame handles fallback selectionText when selection lives outside normal DOM
+        if (window === window.top && message.selectionText?.trim()) {
+          setPendingSelection(null);
           const fallbackText = normalizeText(message.selectionText);
           const centerRect: SelectionRect = {
             x: Math.max(16, Math.round(window.innerWidth / 2 - 180)),
@@ -481,8 +492,9 @@ export const App: React.FC<AppProps> = ({ hostElement }) => {
             },
             'flash',
           );
+          sendResponse({ ok: true });
+          return false;
         }
-        sendResponse({ ok: true });
         return false;
       }
       return false;

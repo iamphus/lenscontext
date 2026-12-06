@@ -6,8 +6,13 @@ import shadowStyles from './styles.css?inline';
 const HOST_TAG = 'lenscontext-root';
 
 function mountLensContext() {
-  // Prevent duplicate injection if chrome.scripting.executeScript runs on an already-mounted tab
+  // Prevent duplicate injection if chrome.scripting.executeScript runs on an already-mounted frame
   if (document.getElementById(HOST_TAG)) {
+    return;
+  }
+
+  // Skip tiny hidden tracking/analytics iframes to keep memory footprint near zero
+  if (window !== window.top && (window.innerWidth < 120 || window.innerHeight < 80)) {
     return;
   }
 

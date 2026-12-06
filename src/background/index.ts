@@ -31,6 +31,7 @@ const RESTRICTED_PREFIXES = [
 
 const MENU_TRANSLATE_SELECTION = 'lenscontext-translate-selection';
 const MENU_SNIP_REGION = 'lenscontext-snip-region';
+const PENDING_SNIP_SESSION_KEY = 'lenscontext_pending_snip';
 
 const MAX_CACHE_ENTRIES = 120;
 const translationCache = new Map<string, TranslateResponse>();
@@ -70,6 +71,45 @@ async function getUiStrings() {
   return getStrings(resolveUiLanguage(settings.uiLanguage));
 }
 
+function isPdfLikeTab(tab: chrome.tabs.Tab): boolean {
+  const url = (tab.url || '').toLowerCase();
+  return (
+    url.endsWith('.pdf') ||
+    url.includes('.pdf?') ||
+    url.includes('.pdf#') ||
+    url.startsWith('file://')
+  );
+}
+
+async function openFallbackSnipPage(
+  tab: chrome.tabs.Tab,
+): Promise<{ ok: boolean; error?: string }> {
+  const strings = await getUiStrings();
+  const captured = await captureViewportLossless(tab.windowId);
+  if (!captured.ok) {
+    if ((tab.url || '').startsWith('file://')) {
+      return { ok: false, error: strings.errFileUrlAccess };
+    }
+    return { ok: false, error: captured.error.message };
+  }
+
+  await chrome.storage.session.set({
+    [PENDING_SNIP_SESSION_KEY]: {
+      dataUrl: captured.dataUrl,
+      pageTitle: tab.title?.trim() || 'Document',
+      capturedAt: Date.now(),
+    },
+  });
+
+  await chrome.tabs.create({
+    url: chrome.runtime.getURL('snip/index.html'),
+    index: typeof tab.index === 'number' ? tab.index + 1 : undefined,
+    active: true,
+  });
+
+  return { ok: true };
+}
+
 async function sendToTabWithInjection(
   tab: chrome.tabs.Tab | undefined,
   message: ExtensionMessage,
@@ -87,19 +127,28 @@ async function sendToTabWithInjection(
     };
   }
 
+  // Chrome's built-in PDF viewer blocks content scripts -> launch fallback Snip OCR tab immediately
+  if (message.type === 'START_SNIP' && isPdfLikeTab(tab)) {
+    return openFallbackSnipPage(tab);
+  }
+
   try {
     await chrome.tabs.sendMessage(tab.id, message);
     return { ok: true };
   } catch {
     try {
       await chrome.scripting.executeScript({
-        target: { tabId: tab.id },
+        target: { tabId: tab.id, allFrames: true },
         files: ['content.js'],
       });
       await new Promise((r) => setTimeout(r, 60));
       await chrome.tabs.sendMessage(tab.id, message);
       return { ok: true };
     } catch {
+      // Fallback for embedded PDF viewers or pages that block content script injection
+      if (message.type === 'START_SNIP') {
+        return openFallbackSnipPage(tab);
+      }
       return {
         ok: false,
         error: strings.errStartFailed,
@@ -155,8 +204,27 @@ async function registerContextMenus() {
   });
 }
 
+async function injectIntoAlreadyOpenTabs() {
+  try {
+    const tabs = await chrome.tabs.query({ url: ['http://*/*', 'https://*/*'] });
+    await Promise.allSettled(
+      tabs
+        .filter((t): t is chrome.tabs.Tab & { id: number } => typeof t.id === 'number' && !isRestrictedUrl(t.url))
+        .map((t) =>
+          chrome.scripting.executeScript({
+            target: { tabId: t.id, allFrames: true },
+            files: ['content.js'],
+          }),
+        ),
+    );
+  } catch {
+    // Ignore tabs that disallow script injection
+  }
+}
+
 chrome.runtime.onInstalled.addListener(() => {
   void registerContextMenus();
+  void injectIntoAlreadyOpenTabs();
 });
 
 chrome.runtime.onStartup.addListener(() => {
