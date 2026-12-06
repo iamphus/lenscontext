@@ -4,6 +4,7 @@ import {
   normalizeText,
   type ExtractedSelection,
 } from '../lib/contextExtractor';
+import { getStrings, resolveUiLanguage } from '../lib/i18n';
 import { cropCapturedImage } from '../lib/imageCropper';
 import { computeTriggerPosition, type Point } from '../lib/positioning';
 import {
@@ -88,6 +89,10 @@ export const App: React.FC<AppProps> = ({ hostElement }) => {
   popoverRef.current = popover;
 
   const resolvedTheme = useResolvedTheme(settings.theme);
+  const resolvedUiLang = resolveUiLanguage(settings.uiLanguage);
+  const strings = getStrings(resolvedUiLang);
+  const stringsRef = useRef(strings);
+  stringsRef.current = strings;
 
   const showToast = useCallback(
     (message: string, variant: ToastState['variant'] = 'info', duration = 3200) => {
@@ -208,7 +213,7 @@ export const App: React.FC<AppProps> = ({ hostElement }) => {
                     refining: false,
                     error: {
                       code: 'NETWORK_ERROR',
-                      message: 'Không nhận được phản hồi từ tiện ích. Vui lòng thử lại.',
+                      message: stringsRef.current.errNoResponse,
                     },
                   }
               : null,
@@ -255,7 +260,7 @@ export const App: React.FC<AppProps> = ({ hostElement }) => {
                   refining: false,
                   error: {
                     code: 'NETWORK_ERROR',
-                    message: 'Tiện ích vừa được cập nhật. Hãy tải lại trang (F5) và thử lại.',
+                    message: stringsRef.current.errReloadPage,
                   },
                 }
             : null,
@@ -450,12 +455,12 @@ export const App: React.FC<AppProps> = ({ hostElement }) => {
           type: 'CAPTURE_VISIBLE_TAB',
         } satisfies ExtensionMessage)) as CaptureResponse | undefined;
       } catch {
-        showToast('Không thể chụp màn hình. Hãy tải lại trang rồi thử lại.', 'error');
+        showToast(stringsRef.current.errCaptureFailed, 'error');
         return;
       }
 
       if (!captureRes || !captureRes.ok) {
-        showToast(captureRes?.error?.message || 'Chụp màn hình thất bại.', 'error');
+        showToast(captureRes?.error?.message || stringsRef.current.errCaptureFailed, 'error');
         return;
       }
 
@@ -475,7 +480,7 @@ export const App: React.FC<AppProps> = ({ hostElement }) => {
 
         void executeTranslation(rect, payload, 'flash');
       } catch {
-        showToast('Không thể xử lý ảnh vùng chọn. Vui lòng thử lại.', 'error');
+        showToast(stringsRef.current.errImageProcess, 'error');
       }
     },
     [executeTranslation, showToast],
@@ -530,12 +535,14 @@ export const App: React.FC<AppProps> = ({ hostElement }) => {
       {pendingSelection && !popover && !snipping && (
         <HighlightTrigger
           position={pendingSelection.triggerPos}
+          strings={strings}
           onTranslate={handleHighlightTranslate}
         />
       )}
 
       {snipping && (
         <SnipOverlay
+          strings={strings}
           onComplete={handleSnipComplete}
           onCancel={() => setSnipping(false)}
         />
@@ -546,6 +553,7 @@ export const App: React.FC<AppProps> = ({ hostElement }) => {
           anchor={popover.anchor}
           mode={popover.payload.mode}
           targetLanguage={popover.targetLanguage}
+          strings={strings}
           pinned={popover.pinned}
           loading={popover.loading}
           refining={popover.refining}

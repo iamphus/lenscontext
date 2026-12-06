@@ -3,7 +3,9 @@ import {
   type ExtensionSettings,
   type HighlightMode,
   type ThemeMode,
+  type UiLanguage,
 } from '../types';
+import { getDefaultTargetLanguage } from './i18n';
 
 const STORAGE_KEY = 'lenscontext_settings';
 
@@ -20,9 +22,15 @@ export function isHostDisabled(disabledHosts: string[], hostname: string): boole
 function normalizeSettings(raw: Partial<ExtensionSettings> | undefined): ExtensionSettings {
   const validThemes: ThemeMode[] = ['system', 'light', 'dark'];
   const validHighlightModes: HighlightMode[] = ['button', 'instant', 'off'];
+  const validUiLangs: UiLanguage[] = ['auto', 'en', 'vi'];
 
   const theme =
     raw?.theme && validThemes.includes(raw.theme) ? raw.theme : DEFAULT_SETTINGS.theme;
+
+  const uiLanguage =
+    raw?.uiLanguage && validUiLangs.includes(raw.uiLanguage)
+      ? raw.uiLanguage
+      : DEFAULT_SETTINGS.uiLanguage;
 
   let highlightMode: HighlightMode = DEFAULT_SETTINGS.highlightMode;
   if (raw?.highlightMode && validHighlightModes.includes(raw.highlightMode)) {
@@ -48,11 +56,12 @@ function normalizeSettings(raw: Partial<ExtensionSettings> | undefined): Extensi
     targetLanguage:
       typeof raw?.targetLanguage === 'string' && raw.targetLanguage.trim()
         ? raw.targetLanguage
-        : DEFAULT_SETTINGS.targetLanguage,
+        : getDefaultTargetLanguage(),
     highlightMode,
     autoShowTrigger: highlightMode !== 'off',
     disabledHosts,
     theme,
+    uiLanguage,
   };
 }
 

@@ -1,14 +1,20 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import type { UiStrings } from '../../lib/i18n';
 import type { SelectionRect } from '../../types';
 
 interface SnipOverlayProps {
+  strings: UiStrings;
   onComplete: (rect: SelectionRect) => void;
   onCancel: () => void;
 }
 
 const MIN_SELECTION_PX = 8;
 
-export const SnipOverlay: React.FC<SnipOverlayProps> = ({ onComplete, onCancel }) => {
+export const SnipOverlay: React.FC<SnipOverlayProps> = ({
+  strings,
+  onComplete,
+  onCancel,
+}) => {
   const [origin, setOrigin] = useState<{ x: number; y: number } | null>(null);
   const [rect, setRect] = useState<SelectionRect | null>(null);
   const draggingRef = useRef(false);
@@ -143,12 +149,12 @@ export const SnipOverlay: React.FC<SnipOverlayProps> = ({ onComplete, onCancel }
       {/* Subtle instruction pill before dragging begins */}
       {!origin && (
         <div className="pointer-events-none fixed left-1/2 top-[16px] -translate-x-1/2 flex items-center gap-[8px] rounded-[7px] border border-white/15 bg-[#141416]/95 px-[12px] py-[6px] text-[12px] font-medium tracking-[-0.01em] text-[#F4F4F6]">
-          <span>Kéo chọn vùng cần dịch</span>
+          <span>{strings.snipHintDrag}</span>
           <span className="text-[#8E8E98]">·</span>
           <kbd className="rounded-[4px] border border-white/15 bg-white/10 px-[5px] py-[1px] font-mono text-[11px] text-[#F4F4F6]">
             Esc
           </kbd>
-          <span className="text-[#8E8E98]">hủy</span>
+          <span className="text-[#8E8E98]">{strings.snipHintCancel}</span>
         </div>
       )}
 

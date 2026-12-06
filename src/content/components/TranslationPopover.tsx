@@ -14,6 +14,7 @@ import {
   Volume2,
   X,
 } from 'lucide-react';
+import type { UiStrings } from '../../lib/i18n';
 import {
   clampPointToViewport,
   computePopoverPosition,
@@ -37,6 +38,7 @@ interface TranslationPopoverProps {
   anchor: SelectionRect;
   mode: 'text' | 'image';
   targetLanguage: string;
+  strings: UiStrings;
   pinned: boolean;
   loading: boolean;
   refining: boolean;
@@ -58,6 +60,7 @@ export const TranslationPopover: React.FC<TranslationPopoverProps> = ({
   anchor,
   mode,
   targetLanguage,
+  strings,
   pinned,
   loading,
   refining,
@@ -224,10 +227,10 @@ export const TranslationPopover: React.FC<TranslationPopoverProps> = ({
 
   const loadingLabel =
     loadingTier === 'pro'
-      ? 'Đang dịch sâu hơn (Pro)…'
+      ? strings.loadingPro
       : mode === 'image'
-        ? 'Đang đọc và dịch vùng ảnh…'
-        : 'Đang dịch theo ngữ cảnh…';
+        ? strings.loadingImage
+        : strings.loadingText;
 
   return (
     <div
@@ -279,7 +282,7 @@ export const TranslationPopover: React.FC<TranslationPopoverProps> = ({
               )}
               {refining && (
                 <span className="truncate text-[10.5px] text-ink-subtle">
-                  Tinh chỉnh…
+                  {strings.refiningBadge}
                 </span>
               )}
             </div>
@@ -296,8 +299,8 @@ export const TranslationPopover: React.FC<TranslationPopoverProps> = ({
             <button
               type="button"
               onClick={onSnipAgain}
-              title="Chụp tiếp vùng khác (Alt+X)"
-              aria-label="Chụp tiếp vùng khác"
+              title={strings.snipAgainTitle}
+              aria-label={strings.snipAgainTitle}
               className="flex h-[24px] w-[24px] items-center justify-center rounded-[5px] text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink cursor-pointer"
             >
               <Crop size={14} strokeWidth={1.75} />
@@ -309,7 +312,7 @@ export const TranslationPopover: React.FC<TranslationPopoverProps> = ({
             <button
               type="button"
               onClick={onUpgradePro}
-              title="Dịch sâu hơn (Pro) cho văn bản phức tạp"
+              title={strings.proTitle}
               className="flex h-[24px] items-center gap-[4px] rounded-[5px] border border-hairline bg-surface px-[6px] text-[11px] font-medium tracking-[-0.01em] text-ink transition-colors hover:bg-surface-hover cursor-pointer"
             >
               <Layers size={12} strokeWidth={1.75} className="text-ink-muted" />
@@ -322,8 +325,12 @@ export const TranslationPopover: React.FC<TranslationPopoverProps> = ({
             <button
               type="button"
               onClick={() => handleSpeak('translation')}
-              title={speakingTarget === 'translation' ? 'Dừng đọc' : 'Nghe phát âm bản dịch'}
-              aria-label="Nghe phát âm bản dịch"
+              title={
+                speakingTarget === 'translation'
+                  ? strings.stopSpeaking
+                  : strings.speakTranslation
+              }
+              aria-label={strings.speakTranslation}
               className={`flex h-[24px] w-[24px] items-center justify-center rounded-[5px] transition-colors cursor-pointer ${
                 speakingTarget === 'translation'
                   ? 'bg-accent text-accent-fg'
@@ -342,8 +349,8 @@ export const TranslationPopover: React.FC<TranslationPopoverProps> = ({
           <button
             type="button"
             onClick={onTogglePin}
-            title={pinned ? 'Bỏ ghim khung dịch' : 'Ghim khung dịch trên màn hình'}
-            aria-label={pinned ? 'Bỏ ghim' : 'Ghim'}
+            title={pinned ? strings.unpinPopover : strings.pinPopover}
+            aria-label={pinned ? strings.unpinPopover : strings.pinPopover}
             aria-pressed={pinned}
             className={`flex h-[24px] w-[24px] items-center justify-center rounded-[5px] transition-colors cursor-pointer ${
               pinned
@@ -359,8 +366,8 @@ export const TranslationPopover: React.FC<TranslationPopoverProps> = ({
             <button
               type="button"
               onClick={handleCopy}
-              title={copied ? 'Đã sao chép' : 'Sao chép bản dịch'}
-              aria-label="Sao chép bản dịch"
+              title={copied ? strings.copied : strings.copyTranslation}
+              aria-label={strings.copyTranslation}
               className="flex h-[24px] w-[24px] items-center justify-center rounded-[5px] text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink cursor-pointer"
             >
               {copied ? (
@@ -378,8 +385,8 @@ export const TranslationPopover: React.FC<TranslationPopoverProps> = ({
               stopSpeaking();
               onClose();
             }}
-            title="Đóng (Esc)"
-            aria-label="Đóng"
+            title={strings.closeEsc}
+            aria-label={strings.closeEsc}
             className="flex h-[24px] w-[24px] items-center justify-center rounded-[5px] text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink cursor-pointer"
           >
             <X size={15} strokeWidth={1.75} />
@@ -415,7 +422,7 @@ export const TranslationPopover: React.FC<TranslationPopoverProps> = ({
                 className="flex h-[30px] items-center gap-[6px] rounded-[6px] border border-hairline bg-surface-secondary px-[10px] text-[12px] font-medium text-ink transition-colors hover:bg-surface-hover cursor-pointer"
               >
                 <RotateCw size={13} strokeWidth={1.75} />
-                <span>Thử lại</span>
+                <span>{strings.retry}</span>
               </button>
             </div>
           </div>
@@ -443,8 +450,12 @@ export const TranslationPopover: React.FC<TranslationPopoverProps> = ({
                   <button
                     type="button"
                     onClick={() => handleSpeak('source')}
-                    title={speakingTarget === 'source' ? 'Dừng đọc chữ gốc' : 'Nghe chữ gốc'}
-                    aria-label="Nghe chữ gốc"
+                    title={
+                      speakingTarget === 'source'
+                        ? strings.stopSpeakingSource
+                        : strings.speakSource
+                    }
+                    aria-label={strings.speakSource}
                     className="absolute right-[5px] top-[5px] flex h-[22px] w-[22px] items-center justify-center rounded-[4px] text-ink-muted hover:bg-surface-hover hover:text-ink cursor-pointer"
                   >
                     {speakingTarget === 'source' ? (
@@ -460,13 +471,13 @@ export const TranslationPopover: React.FC<TranslationPopoverProps> = ({
         )}
       </div>
 
-      {/* Compact Footer: Inline Target Language Switcher + Xem chữ gốc toggle */}
+      {/* Compact Footer: Inline Target Language Switcher + Inspect Source toggle */}
       {!loading && !error && result && (
         <div className="flex shrink-0 items-center justify-between gap-[8px] border-t border-hairline bg-surface-secondary px-[10px] py-[5px] select-none">
           <div className="flex items-center gap-[5px]">
-            <span className="text-[11px] text-ink-subtle">Sang</span>
+            <span className="text-[11px] text-ink-subtle">{strings.translateToPrefix}</span>
             <select
-              aria-label="Đổi ngôn ngữ đích"
+              aria-label={strings.changeTargetLangAria}
               value={targetLanguage}
               onChange={(e) => onChangeTargetLanguage(e.target.value)}
               className="h-[22px] rounded-[5px] border border-hairline bg-surface px-[6px] text-[11.5px] font-medium text-ink focus:border-[var(--lc-border-strong)] focus:outline-none cursor-pointer"
@@ -490,7 +501,7 @@ export const TranslationPopover: React.FC<TranslationPopoverProps> = ({
               ) : (
                 <ChevronDown size={13} strokeWidth={1.75} />
               )}
-              <span>Xem chữ gốc</span>
+              <span>{strings.viewSourceText}</span>
             </button>
           )}
         </div>

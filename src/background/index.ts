@@ -2,8 +2,9 @@ import { getDefaultProxyToken, getDefaultProxyUrl, normalizeProxyUrl } from '../
 import { translateTextFree } from '../lib/freeTranslate';
 import { testGeminiConnection, translateWithGemini } from '../lib/gemini';
 import { addHistoryEntry } from '../lib/history';
+import { getStrings, resolveUiLanguage } from '../lib/i18n';
 import { testProxyConnection, translateViaProxy } from '../lib/proxy';
-import { getSettings } from '../lib/storage';
+import { getSettings, subscribeSettings } from '../lib/storage';
 import type {
   CaptureResponse,
   ExtensionMessage,
@@ -57,18 +58,25 @@ function isRestrictedUrl(url?: string): boolean {
   return RESTRICTED_PREFIXES.some((prefix) => url.startsWith(prefix));
 }
 
+async function getUiStrings() {
+  const settings = await getSettings();
+  return getStrings(resolveUiLanguage(settings.uiLanguage));
+}
+
 async function sendToTabWithInjection(
   tab: chrome.tabs.Tab | undefined,
   message: ExtensionMessage,
 ): Promise<{ ok: boolean; error?: string }> {
+  const strings = await getUiStrings();
+
   if (!tab?.id) {
-    return { ok: false, error: 'Không tìm thấy tab đang hoạt động.' };
+    return { ok: false, error: strings.errNoActiveTab };
   }
 
   if (isRestrictedUrl(tab.url)) {
     return {
       ok: false,
-      error: 'Chrome không cho phép chạy tiện ích trên trang hệ thống này.',
+      error: strings.errRestrictedPage,
     };
   }
 
@@ -87,13 +95,14 @@ async function sendToTabWithInjection(
     } catch {
       return {
         ok: false,
-        error: 'Không thể khởi chạy trên trang này. Hãy thử tải lại trang.',
+        error: strings.errStartFailed,
       };
     }
   }
 }
 
 async function captureViewportLossless(windowId?: number): Promise<CaptureResponse> {
+  const strings = await getUiStrings();
   try {
     const dataUrl =
       typeof windowId === 'number'
@@ -105,7 +114,7 @@ async function captureViewportLossless(windowId?: number): Promise<CaptureRespon
         ok: false,
         error: {
           code: 'CAPTURE_FAILED',
-          message: 'Không thể chụp màn hình tab hiện tại.',
+          message: strings.errCaptureFailed,
         },
       };
     }
@@ -116,34 +125,39 @@ async function captureViewportLossless(windowId?: number): Promise<CaptureRespon
       ok: false,
       error: {
         code: 'CAPTURE_FAILED',
-        message: 'Không có quyền chụp tab hiện tại. Hãy thử kích hoạt lại bằng Alt + X.',
+        message: strings.errCaptureNoPermission,
       },
     };
   }
 }
 
-function registerContextMenus() {
+async function registerContextMenus() {
   if (!chrome.contextMenus) return;
+  const strings = await getUiStrings();
   chrome.contextMenus.removeAll(() => {
     chrome.contextMenus.create({
       id: MENU_TRANSLATE_SELECTION,
-      title: 'Dịch với LensContext',
+      title: strings.menuTranslateSelection,
       contexts: ['selection'],
     });
     chrome.contextMenus.create({
       id: MENU_SNIP_REGION,
-      title: 'Chụp vùng ảnh dịch (Alt+X)',
+      title: strings.menuSnipRegion,
       contexts: ['page', 'image', 'video', 'frame'],
     });
   });
 }
 
 chrome.runtime.onInstalled.addListener(() => {
-  registerContextMenus();
+  void registerContextMenus();
 });
 
 chrome.runtime.onStartup.addListener(() => {
-  registerContextMenus();
+  void registerContextMenus();
+});
+
+subscribeSettings(() => {
+  void registerContextMenus();
 });
 
 chrome.contextMenus?.onClicked.addListener(async (info, tab) => {
@@ -251,11 +265,12 @@ chrome.runtime.onMessage.addListener(
           } else if (message.payload.mode === 'text') {
             result = await translateTextFree(message.payload, targetLanguage);
           } else {
+            const strings = getStrings(resolveUiLanguage(settings.uiLanguage));
             result = {
               ok: false,
               error: {
                 code: 'API_ERROR',
-                message: 'Dịch vụ nhận diện ảnh tạm thời gián đoạn. Vui lòng thử lại sau giây lát.',
+                message: strings.errImageServiceUnavailable,
               },
             };
           }

@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { MAX_HISTORY_ITEMS, mergeHistoryEntries } from '../src/lib/history';
+import {
+  formatRelativeTime,
+  getDefaultTargetLanguage,
+  getStrings,
+  resolveUiLanguage,
+  UI_STRINGS,
+} from '../src/lib/i18n';
 import { isHostDisabled, normalizeHostname } from '../src/lib/storage';
 import { mapSpeechLang } from '../src/lib/tts';
 import type { HistoryEntry } from '../src/types';
@@ -54,5 +61,26 @@ describe('UX utilities (history, site exclusion, TTS)', () => {
     expect(mapSpeechLang('English')).toBe('en-US');
     expect(mapSpeechLang('日本語')).toBe('ja-JP');
     expect(mapSpeechLang('한국어')).toBe('ko-KR');
+  });
+
+  it('resolves EN/VI UI language automatically and keeps string dictionaries in parity', () => {
+    expect(resolveUiLanguage('auto', 'en-US')).toBe('en');
+    expect(resolveUiLanguage('auto', 'ja-JP')).toBe('en');
+    expect(resolveUiLanguage('auto', 'vi-VN')).toBe('vi');
+    expect(resolveUiLanguage('en', 'vi-VN')).toBe('en');
+    expect(resolveUiLanguage('vi', 'en-US')).toBe('vi');
+
+    expect(getDefaultTargetLanguage('en-US')).toBe('English');
+    expect(getDefaultTargetLanguage('vi-VN')).toBe('Tiếng Việt');
+
+    expect(Object.keys(UI_STRINGS.en).sort()).toEqual(Object.keys(UI_STRINGS.vi).sort());
+    expect(getStrings('en').triggerLabel).toBe('Translate');
+    expect(getStrings('vi').triggerLabel).toBe('Dịch');
+
+    const now = 1_700_000_000_000;
+    expect(formatRelativeTime(now - 20_000, 'en', now)).toBe('Just now');
+    expect(formatRelativeTime(now - 20_000, 'vi', now)).toBe('Vừa xong');
+    expect(formatRelativeTime(now - 180_000, 'en', now)).toBe('3m ago');
+    expect(formatRelativeTime(now - 180_000, 'vi', now)).toBe('3 phút trước');
   });
 });

@@ -14,6 +14,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { clearHistory, getHistory, subscribeHistory } from '../lib/history';
+import { formatRelativeTime, getStrings, resolveUiLanguage } from '../lib/i18n';
 import {
   getSettings,
   isHostDisabled,
@@ -29,6 +30,7 @@ import {
   type HighlightMode,
   type HistoryEntry,
   type ThemeMode,
+  type UiLanguage,
 } from '../types';
 
 type ActiveTab = 'settings' | 'history';
@@ -37,17 +39,6 @@ function resolveTheme(pref: ThemeMode): 'light' | 'dark' {
   if (pref === 'dark') return 'dark';
   if (pref === 'light') return 'light';
   return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-}
-
-function formatRelativeTime(ts: number): string {
-  const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
-  if (diffSec < 60) return 'Vừa xong';
-  const mins = Math.floor(diffSec / 60);
-  if (mins < 60) return `${mins} phút trước`;
-  const hours = Math.floor(mins / 60);
-  if (hours < 24) return `${hours} giờ trước`;
-  const days = Math.floor(hours / 24);
-  return `${days} ngày trước`;
 }
 
 export const Popup: React.FC = () => {
@@ -60,6 +51,9 @@ export const Popup: React.FC = () => {
   const [resolvedTheme, setResolvedTheme] = useState<'light' | 'dark'>(() =>
     resolveTheme('system'),
   );
+
+  const resolvedUiLang = resolveUiLanguage(settings.uiLanguage);
+  const strings = getStrings(resolvedUiLang);
 
   useEffect(() => {
     getSettings().then((loaded) => {
@@ -127,10 +121,10 @@ export const Popup: React.FC = () => {
       if (res?.ok) {
         window.close();
       } else {
-        setSnipError(res?.error || 'Không thể kích hoạt chụp vùng trên tab hiện tại.');
+        setSnipError(res?.error || strings.errSnipStartFailed);
       }
     } catch {
-      setSnipError('Không thể khởi chạy chụp vùng trên trang này.');
+      setSnipError(strings.errSnipStartFailed);
     }
   };
 
@@ -156,9 +150,9 @@ export const Popup: React.FC = () => {
     : false;
 
   const highlightOptions: Array<{ value: HighlightMode; label: string }> = [
-    { value: 'button', label: 'Nút nổi' },
-    { value: 'instant', label: 'Dịch ngay' },
-    { value: 'off', label: 'Tắt' },
+    { value: 'button', label: strings.highlightButton },
+    { value: 'instant', label: strings.highlightInstant },
+    { value: 'off', label: strings.highlightOff },
   ];
 
   const themeOptions: Array<{
@@ -166,9 +160,15 @@ export const Popup: React.FC = () => {
     label: string;
     Icon: React.FC<{ size?: number; strokeWidth?: number }>;
   }> = [
-    { value: 'system', label: 'System', Icon: Monitor },
-    { value: 'light', label: 'Light', Icon: Sun },
-    { value: 'dark', label: 'Dark', Icon: Moon },
+    { value: 'system', label: strings.themeSystem, Icon: Monitor },
+    { value: 'light', label: strings.themeLight, Icon: Sun },
+    { value: 'dark', label: strings.themeDark, Icon: Moon },
+  ];
+
+  const uiLangOptions: Array<{ value: UiLanguage; label: string }> = [
+    { value: 'auto', label: strings.uiLangAuto },
+    { value: 'en', label: 'EN' },
+    { value: 'vi', label: 'VI' },
   ];
 
   return (
@@ -189,7 +189,7 @@ export const Popup: React.FC = () => {
             <div className="mt-[3px] flex items-center gap-[5px]">
               <span className="inline-block h-[6px] w-[6px] rounded-full bg-success" />
               <span className="text-[11px] leading-none text-ink-muted">
-                Sẵn sàng dịch
+                {strings.statusReady}
               </span>
             </div>
           </div>
@@ -201,7 +201,7 @@ export const Popup: React.FC = () => {
           className="flex h-[28px] items-center gap-[6px] rounded-[6px] bg-accent px-[10px] text-[12px] font-medium tracking-[-0.01em] text-accent-fg transition-opacity hover:opacity-90 active:scale-[0.98] cursor-pointer"
         >
           <Crop size={13} strokeWidth={1.75} />
-          <span>Chụp dịch</span>
+          <span>{strings.snipButton}</span>
         </button>
       </header>
 
@@ -223,7 +223,7 @@ export const Popup: React.FC = () => {
             }`}
           >
             <SlidersHorizontal size={12} strokeWidth={1.75} />
-            <span>Cài đặt</span>
+            <span>{strings.tabSettings}</span>
           </button>
 
           <button
@@ -238,7 +238,7 @@ export const Popup: React.FC = () => {
             }`}
           >
             <Clock size={12} strokeWidth={1.75} />
-            <span>Gần đây</span>
+            <span>{strings.tabHistory}</span>
             {history.length > 0 && (
               <span className="rounded-[4px] bg-surface-hover px-[5px] py-[0.5px] font-mono text-[10.5px] text-ink-muted">
                 {history.length}
@@ -256,7 +256,7 @@ export const Popup: React.FC = () => {
       )}
 
       {activeTab === 'settings' ? (
-        <main className="flex flex-col gap-[12px] px-[14px] py-[13px]">
+        <main className="flex flex-col gap-[11px] px-[14px] py-[13px]">
           {/* Per-site Exclusion Toggle */}
           {currentHost && (
             <section className="flex items-center justify-between gap-[10px] rounded-[7px] border border-hairline bg-surface-secondary px-[10px] py-[8px]">
@@ -264,7 +264,7 @@ export const Popup: React.FC = () => {
                 <Globe size={14} strokeWidth={1.75} className="shrink-0 text-ink-muted" />
                 <div className="min-w-0">
                   <div className="truncate text-[12px] font-medium tracking-[-0.01em] text-ink">
-                    Tắt tự động trên trang này
+                    {strings.disableOnSiteTitle}
                   </div>
                   <div className="truncate font-mono text-[10.5px] text-ink-muted">
                     {currentHost}
@@ -300,7 +300,7 @@ export const Popup: React.FC = () => {
               htmlFor="lc-target-lang"
               className="text-[12.5px] font-medium tracking-[-0.01em] text-ink"
             >
-              Ngôn ngữ đích
+              {strings.targetLanguageLabel}
             </label>
             <select
               id="lc-target-lang"
@@ -319,11 +319,11 @@ export const Popup: React.FC = () => {
           {/* Highlight Mode (Button / Instant / Off) */}
           <section className="flex items-center justify-between gap-[10px]">
             <span className="text-[12.5px] font-medium tracking-[-0.01em] text-ink">
-              Khi bôi đen
+              {strings.highlightModeLabel}
             </span>
             <div
               role="radiogroup"
-              aria-label="Highlight translation mode"
+              aria-label={strings.highlightModeLabel}
               className="grid grid-cols-3 rounded-[7px] border border-hairline bg-surface-secondary p-[2px]"
             >
               {highlightOptions.map(({ value, label }) => {
@@ -351,11 +351,11 @@ export const Popup: React.FC = () => {
           {/* Theme Preference */}
           <section className="flex items-center justify-between gap-[10px]">
             <span className="text-[12.5px] font-medium tracking-[-0.01em] text-ink">
-              Giao diện
+              {strings.themeLabel}
             </span>
             <div
               role="radiogroup"
-              aria-label="Theme preference"
+              aria-label={strings.themeLabel}
               className="grid grid-cols-3 rounded-[7px] border border-hairline bg-surface-secondary p-[2px]"
             >
               {themeOptions.map(({ value, label, Icon }) => {
@@ -381,11 +381,43 @@ export const Popup: React.FC = () => {
             </div>
           </section>
 
+          {/* UI Language (Auto / EN / VI) */}
+          <section className="flex items-center justify-between gap-[10px]">
+            <span className="text-[12.5px] font-medium tracking-[-0.01em] text-ink">
+              {strings.uiLanguageLabel}
+            </span>
+            <div
+              role="radiogroup"
+              aria-label={strings.uiLanguageLabel}
+              className="grid grid-cols-3 rounded-[7px] border border-hairline bg-surface-secondary p-[2px]"
+            >
+              {uiLangOptions.map(({ value, label }) => {
+                const active = settings.uiLanguage === value;
+                return (
+                  <button
+                    key={value}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    onClick={() => void updateSetting('uiLanguage', value)}
+                    className={`flex h-[24px] items-center justify-center rounded-[5px] px-[10px] text-[11.5px] font-medium transition-colors cursor-pointer ${
+                      active
+                        ? 'border border-hairline bg-surface text-ink'
+                        : 'border border-transparent text-ink-muted hover:text-ink'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+
           <div className="h-[1px] bg-hairline" />
 
           {/* Shortcut Hint Footer */}
           <footer className="flex items-center justify-between text-[12px] text-ink-muted">
-            <span>Phím tắt chụp vùng ảnh</span>
+            <span>{strings.shortcutLabel}</span>
             <div className="flex items-center gap-[4px]">
               <kbd className="rounded-[4px] border border-hairline bg-surface-secondary px-[6px] py-[2px] font-mono text-[11px] font-medium text-ink">
                 Alt
@@ -404,10 +436,10 @@ export const Popup: React.FC = () => {
             <div className="flex flex-col items-center justify-center gap-[6px] px-[20px] py-[38px] text-center">
               <Clock size={18} strokeWidth={1.75} className="text-ink-subtle" />
               <p className="m-0 text-[12.5px] font-medium text-ink">
-                Chưa có bản dịch gần đây
+                {strings.historyEmptyTitle}
               </p>
               <p className="m-0 text-[11.5px] text-ink-muted">
-                Các đoạn văn bản hoặc vùng ảnh bạn dịch sẽ tự lưu tại đây để dễ sao chép lại.
+                {strings.historyEmptyDesc}
               </p>
             </div>
           ) : (
@@ -427,15 +459,17 @@ export const Popup: React.FC = () => {
                           {item.mode === 'image' ? 'OCR' : 'Text'}
                         </span>
                         <span className="shrink-0 text-[10.5px] text-ink-subtle">
-                          · {formatRelativeTime(item.timestamp)}
+                          · {formatRelativeTime(item.timestamp, resolvedUiLang)}
                         </span>
                       </div>
 
                       <button
                         type="button"
                         onClick={() => void handleCopyHistory(item)}
-                        title="Sao chép bản dịch"
-                        aria-label="Sao chép bản dịch"
+                        title={
+                          copiedId === item.id ? strings.copied : strings.copyTranslation
+                        }
+                        aria-label={strings.copyTranslation}
                         className="flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-[4px] text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink cursor-pointer"
                       >
                         {copiedId === item.id ? (
@@ -460,14 +494,14 @@ export const Popup: React.FC = () => {
               </div>
 
               <footer className="flex items-center justify-between border-t border-hairline px-[14px] py-[8px] text-[11px] text-ink-muted">
-                <span>Lưu cục bộ (tối đa 20 mục)</span>
+                <span>{strings.historyFooter}</span>
                 <button
                   type="button"
                   onClick={() => void handleClearHistory()}
                   className="flex items-center gap-[4px] rounded-[5px] px-[6px] py-[2px] text-[11.5px] font-medium text-ink-muted transition-colors hover:bg-surface-hover hover:text-danger cursor-pointer"
                 >
                   <Trash2 size={12} strokeWidth={1.75} />
-                  <span>Xóa tất cả</span>
+                  <span>{strings.historyClearAll}</span>
                 </button>
               </footer>
             </>

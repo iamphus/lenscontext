@@ -1,4 +1,7 @@
+import type { UiLanguage } from '../lib/i18n';
+
 export type ThemeMode = 'system' | 'light' | 'dark';
+export type { UiLanguage };
 
 export type ModelTier = 'flash' | 'pro';
 
@@ -19,6 +22,7 @@ export interface ExtensionSettings {
   autoShowTrigger: boolean;
   disabledHosts: string[];
   theme: ThemeMode;
+  uiLanguage: UiLanguage;
 }
 
 export const DEFAULT_SETTINGS: ExtensionSettings = {
@@ -29,6 +33,7 @@ export const DEFAULT_SETTINGS: ExtensionSettings = {
   autoShowTrigger: true,
   disabledHosts: [],
   theme: 'system',
+  uiLanguage: 'auto',
 };
 
 export const TARGET_LANGUAGES = [
