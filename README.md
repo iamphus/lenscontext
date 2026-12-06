@@ -9,6 +9,10 @@ Built with TypeScript, React 19, Tailwind CSS (isolated inside Shadow DOM), and 
 ![Cloudflare Workers](https://img.shields.io/badge/Proxy-Cloudflare%20Workers-111113?style=flat-square)
 ![License](https://img.shields.io/badge/License-MIT-111113?style=flat-square)
 
+<p align="center">
+  <img src="./docs/demo.gif" alt="LensContext Demo — Context Highlight Translation and Region Snip OCR" width="900" />
+</p>
+
 ---
 
 ## Why LensContext?
