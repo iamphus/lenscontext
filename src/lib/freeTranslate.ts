@@ -1,20 +1,8 @@
 import type { TextTranslationPayload, TranslateResponse } from '../types';
-
-const LANG_CODE_MAP: Record<string, string> = {
-  'Tiếng Việt': 'vi',
-  English: 'en',
-  日本語: 'ja',
-  한국어: 'ko',
-  '中文 (简体)': 'zh-CN',
-  '中文 (繁體)': 'zh-TW',
-  Français: 'fr',
-  Deutsch: 'de',
-  Español: 'es',
-  ภาษาไทย: 'th',
-};
+import { getLanguageLocale } from './languages';
 
 export function mapTargetLanguageCode(targetLanguage: string): string {
-  return LANG_CODE_MAP[targetLanguage] ?? 'vi';
+  return getLanguageLocale(targetLanguage)?.translateCode ?? 'vi';
 }
 
 /**

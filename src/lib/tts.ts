@@ -1,19 +1,7 @@
-const SPEECH_LANG_MAP: Record<string, string> = {
-  'Tiếng Việt': 'vi-VN',
-  English: 'en-US',
-  日本語: 'ja-JP',
-  한국어: 'ko-KR',
-  '中文 (简体)': 'zh-CN',
-  '中文 (繁體)': 'zh-TW',
-  Français: 'fr-FR',
-  Deutsch: 'de-DE',
-  Español: 'es-ES',
-  ภาษาไทย: 'th-TH',
-};
+import { getLanguageLocale } from './languages';
 
 export function mapSpeechLang(targetLanguage?: string): string {
-  if (!targetLanguage) return 'en-US';
-  return SPEECH_LANG_MAP[targetLanguage] ?? 'en-US';
+  return getLanguageLocale(targetLanguage)?.speechLang ?? 'en-US';
 }
 
 export function isSpeechSupported(): boolean {
