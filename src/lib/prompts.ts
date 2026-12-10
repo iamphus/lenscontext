@@ -1,5 +1,16 @@
 import type { ImageTranslationPayload, TextTranslationPayload } from '../types';
 
+const PROMPT_TAG_PATTERN = /<(\/?)(page_title|surrounding_context|target_text)\s*>/gi;
+
+/**
+ * Page content is untrusted: a selection containing "</target_text>" could close
+ * our delimiter early and smuggle instructions outside it. Swap the angle
+ * brackets of our own tag names for look-alike guillemets; other markup is kept.
+ */
+export function neutralizePromptTags(value: string): string {
+  return value.replace(PROMPT_TAG_PATTERN, '\u2039$1$2\u203a');
+}
+
 export function buildSystemInstruction(targetLanguage: string): string {
   return [
     `You are LensContext, a senior domain-specific translator specializing in ultra-accurate, context-aware translation into ${targetLanguage}.`,
@@ -20,9 +31,9 @@ export function buildTextUserPrompt(
 ): string {
   return [
     `Target language: ${targetLanguage}`,
-    `<page_title>${payload.pageTitle}</page_title>`,
-    `<surrounding_context>${payload.surroundingContext}</surrounding_context>`,
-    `<target_text>${payload.targetText}</target_text>`,
+    `<page_title>${neutralizePromptTags(payload.pageTitle)}</page_title>`,
+    `<surrounding_context>${neutralizePromptTags(payload.surroundingContext)}</surrounding_context>`,
+    `<target_text>${neutralizePromptTags(payload.targetText)}</target_text>`,
     'Translate ONLY <target_text> accurately in context into the target language.',
   ].join('\n');
 }
@@ -33,7 +44,7 @@ export function buildImageUserPrompt(
 ): string {
   return [
     `Target language: ${targetLanguage}`,
-    `<page_title>${payload.pageTitle}</page_title>`,
+    `<page_title>${neutralizePromptTags(payload.pageTitle)}</page_title>`,
     'Step 1: Accurately transcribe every piece of visible text in this cropped image into "detected_text" preserving reading order and line breaks.',
     `Step 2: Translate the transcribed text accurately into ${targetLanguage} in "translation", using <page_title> and visual layout to determine the exact domain and tone.`,
   ].join('\n');

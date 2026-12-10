@@ -212,6 +212,13 @@ function buildStreamSystemInstruction(targetLanguage: string, mode: 'text' | 'im
   ].join('\n');
 }
 
+const PROMPT_TAG_PATTERN = /<(\/?)(page_title|surrounding_context|target_text)\s*>/gi;
+
+// Keep untrusted page text from closing our prompt delimiters early.
+function neutralizePromptTags(value: string): string {
+  return value.replace(PROMPT_TAG_PATTERN, '\u2039$1$2\u203a');
+}
+
 function buildUserParts(payload: TextPayload | ImagePayload, targetLanguage: string) {
   const parts: Array<
     | { text: string }
@@ -222,9 +229,9 @@ function buildUserParts(payload: TextPayload | ImagePayload, targetLanguage: str
     parts.push({
       text: [
         `Target: ${targetLanguage}`,
-        `<page_title>${(payload.pageTitle || 'Webpage').slice(0, 160)}</page_title>`,
-        `<surrounding_context>${(payload.surroundingContext || '').slice(0, 650)}</surrounding_context>`,
-        `<target_text>${(payload.targetText || '').slice(0, 2000)}</target_text>`,
+        `<page_title>${neutralizePromptTags((payload.pageTitle || 'Webpage').slice(0, 160))}</page_title>`,
+        `<surrounding_context>${neutralizePromptTags((payload.surroundingContext || '').slice(0, 650))}</surrounding_context>`,
+        `<target_text>${neutralizePromptTags((payload.targetText || '').slice(0, 2000))}</target_text>`,
       ].join('\n'),
     });
   } else {
@@ -235,7 +242,7 @@ function buildUserParts(payload: TextPayload | ImagePayload, targetLanguage: str
       },
     });
     parts.push({
-      text: `Target: ${targetLanguage}\n<page_title>${(payload.pageTitle || 'Webpage').slice(0, 160)}</page_title>\nTranslate all visible text in this image.`,
+      text: `Target: ${targetLanguage}\n<page_title>${neutralizePromptTags((payload.pageTitle || 'Webpage').slice(0, 160))}</page_title>\nTranslate all visible text in this image.`,
     });
   }
 
