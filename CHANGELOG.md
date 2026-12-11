@@ -1,5 +1,10 @@
 # LensContext — Development Timeline & Changelog
 
+## 2026-12-07 → 2026-12-11
+- **Chặn phá thẻ phân cách trong prompt:** Text bôi đen, ngữ cảnh xung quanh và tiêu đề trang chứa `</target_text>`, `</surrounding_context>` hoặc `</page_title>` được đổi dấu `<` `>` thành `‹` `›` trước khi đưa vào prompt, ở cả `src/lib/prompts.ts` lẫn Worker proxy. Markup khác (ví dụ `Array<string>`) được giữ nguyên.
+- **Gom bảng mã ngôn ngữ:** `src/lib/languages.ts` là nguồn duy nhất cho mã Google Translate và mã giọng đọc TTS, kiểu dữ liệu gắn với `TARGET_LANGUAGES` nên thiếu ngôn ngữ sẽ báo lỗi typecheck. Tra cứu bỏ qua các key kế thừa như `toString`.
+- **Mở rộng unit tests (28 → 49):** Thêm test cho `freeTranslate`, `prompts`, `languages` và các nhánh còn thiếu của lịch sử dịch.
+
 ## 2026-12-06 (Hôm nay)
 - **Fix khu vực Gemini API (`User location is not supported`):** Cấu hình `[placement] mode = "targeted", region = "gcp:asia-southeast1"` trong `worker/wrangler.toml` để mọi request từ Việt Nam & các khu vực khác luôn thực thi tại Singapore (`remote-SIN`), tránh trạm Hong Kong (`HKG`) và hạ độ trễ xuống ~0.8–1.0s.
 - **Tối giản giao diện người dùng cuối:** Ẩn mục `Nâng cao (Proxy / API Key)` khỏi Popup, hiển thị trạng thái `Sẵn sàng dịch`, thu gọn `host_permissions` trong `dist/manifest.json` chỉ còn đúng 2 domain thiết yếu.
